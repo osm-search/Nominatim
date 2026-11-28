@@ -15,7 +15,7 @@ Feature: Update of postcode
          | object |
          | R1 |
 
-        Given the postcodes
+        Given the postcode updates
           | osm | postcode | centroid | geometry |
           | R1  | 54321    | 9        | (1,2,3,4,1) |
         When updating with postcodes
@@ -35,10 +35,10 @@ Feature: Update of postcode
            | country_code | postcode | centroid!wkt |
            | de           | 01982    | country:de |
 
-        Given the postcodes
+        Given the postcode updates
            | osm | postcode | centroid   |
            | N66 | 99201    | country:fr |
-        And the places
+        And the place updates
            | osm | class | type  | addr+postcode | addr+housenumber | geometry |
            | N35 | place | house | 4567          | 5                | country:ch |
         When updating with postcodes
@@ -80,7 +80,7 @@ Feature: Update of postcode
            | N34 | place | postcode | 01982         | country:de |
         When importing
 
-        Given the places
+        Given the place updates
            | osm | class | type     | addr+postcode |  geometry |
            | N34 | place | postcode | 20453         | country:de |
         When updating with postcodes
@@ -126,7 +126,7 @@ Feature: Update of postcode
            | de           | 44321    | -      | 9            |
            | de           | 00245    | -      | 8            |
 
-        Given the postcodes
+        Given the postcode updates
            | osm | postcode | centroid | geometry    |
            | R45 | 00245    | 9        | (1,3,5,2,1) |
         When updating with postcodes

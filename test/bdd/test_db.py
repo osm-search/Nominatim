@@ -9,9 +9,6 @@ Collector for BDD import acceptance tests.
 
 These tests check the Nominatim import chain after the osm2pgsql import.
 """
-import re
-
-import psycopg
 import psycopg.sql as pysql
 
 import pytest
@@ -92,6 +89,32 @@ def row_factory(db_conn):
 
 
 @pytest.fixture
+def row_clear(db_conn):
+    def _delete_row(table, **data):
+        delete_where = []
+        delete_values = []
+
+        for k, v in data.items():
+            if isinstance(v, tuple):
+                placeholder = pysql.SQL(v[0])
+                delete_values.append(v[1])
+            elif isinstance(v, (pysql.Literal, pysql.SQL)):
+                placeholder = v
+            else:
+                placeholder = pysql.Placeholder()
+                delete_values.append(v)
+
+            delete_where.append(pysql.SQL('=').join([pysql.Identifier(k), placeholder]))
+
+        sql = pysql.SQL("DELETE FROM {} WHERE {}")\
+                   .format(pysql.Identifier(table), pysql.SQL(' AND ').join(delete_where))
+        db_conn.execute(sql, delete_values)
+        db_conn.commit()
+
+    return _delete_row
+
+
+@pytest.fixture
 def test_config_env(pytestconfig):
     dbname = pytestconfig.getini('nominatim_test_db')
 
@@ -103,15 +126,6 @@ def test_config_env(pytestconfig):
         config['NOMINATIM_TOKENIZER'] = pytestconfig.option.NOMINATIM_TOKENIZER
 
     return config
-
-
-@pytest.fixture
-def update_config(def_config):
-    """ Prepare the database for being updatable and return the config.
-    """
-    cli.nominatim(['refresh', '--functions'], def_config.environ)
-
-    return def_config
 
 
 @given(step_parse('the (?P<named>named )?place(?:s| updates)'), target_fixture=None)
@@ -167,58 +181,48 @@ def import_place_postcode(row_factory, datatable, node_grid, update):
         row_factory('place_postcode', **data.columns, update_rows=update_rows)
 
 
-@given('the ways', target_fixture=None)
-def import_ways(row_factory, datatable):
+@given(step_parse('the way(?P<update>s| updates)'), target_fixture=None)
+def import_ways(row_factory, node_grid, datatable, update):
     """ Import raw ways into the osm2pgsql way middle table.
     """
-    id_idx = datatable[0].index('id')
-    node_idx = datatable[0].index('nodes')
-    for line in datatable[1:]:
-        row_factory('planet_osm_ways',
-                    id=line[id_idx],
-                    nodes=[int(x) for x in line[node_idx].split(',')],
-                    tags=psycopg.types.json.Json(
-                        {k[5:]: v for k, v in zip(datatable[0], line)
-                         if k.startswith("tags+")}))
+    update_rows = None if update == 's' else ['id']
+    for row in datatable[1:]:
+        data = PlaceColumn(node_grid, has_address_field=False)\
+                .add_row(datatable[0], row, with_geometry=False)
+        row_factory('planet_osm_ways', **data.columns, update_rows=update_rows)
 
 
-@given('the relations', target_fixture=None)
-def import_rels(row_factory, datatable):
+@given(step_parse('the relation(?P<update>s| updates)'), target_fixture=None)
+def import_rels(row_factory, row_clear, node_grid, datatable, update):
     """ Import raw relations into the osm2pgsql relation middle table.
         Also populates place_associated_street for associatedStreet relations.
     """
-    id_idx = datatable[0].index('id')
-    memb_idx = datatable[0].index('members')
-    for line in datatable[1:]:
-        raw_tags = {k[5:]: v for k, v in zip(datatable[0], line)
-                    if k.startswith("tags+")}
-        members = []
-        label_member = None
-        if line[memb_idx]:
-            for member in line[memb_idx].split(','):
-                m = re.fullmatch(r'\s*([RWN])(\d+)(?::(\S+))?\s*', member)
-                if not m:
-                    raise ValueError(f'Illegal member {member}.')
-                members.append({'ref': int(m[2]), 'role': m[3] or '', 'type': m[1]})
-                if m[1] == 'N' and m[3] == 'label':
-                    label_member = int(m[2])
+    update_rows = None if update == 's' else ['id']
+    for row in datatable[1:]:
+        data = PlaceColumn(node_grid, has_address_field=False)\
+                .add_row(datatable[0], row, with_geometry=False)
 
-        row_factory('planet_osm_rels',
-                    id=int(line[id_idx]), tags=psycopg.types.json.Json(raw_tags),
-                    members=psycopg.types.json.Json(members))
+        row_factory('planet_osm_rels', **data.columns, update_rows=update_rows)
 
-        if label_member is not None:
-            row_factory('place_label_members',
-                        relation_id=int(line[id_idx]), node_id=label_member)
+        if update_rows is not None:
+            row_clear('place_label_members', relation_id=data.columns['id'])
+            row_clear('place_associated_street', relation_id=data.columns['id'])
 
-        # Mirror associatedStreet data into the dedicated table.
-        if raw_tags.get('type') == 'associatedStreet':
-            for mem in members:
-                row_factory('place_associated_street',
-                            relation_id=int(line[id_idx]),
-                            member_type=mem['type'],
-                            member_id=mem['ref'],
-                            member_role=mem['role'])
+        if (members := data.columns.get('members')) is not None:
+            for m in members.obj:
+                if m['type'] == 'N' and m['role'] == 'label':
+                    row_factory('place_label_members',
+                                relation_id=data.columns['id'], node_id=m['ref'])
+                    break
+
+            if (tags := data.columns.get('tags')) is not None:
+                if tags.obj.get('type') == 'associatedStreet':
+                    for mem in members.obj:
+                        row_factory('place_associated_street',
+                                    relation_id=data.columns['id'],
+                                    member_type=mem['type'],
+                                    member_id=mem['ref'],
+                                    member_role=mem['role'])
 
 
 @when('importing', target_fixture='place_ids')
@@ -237,53 +241,26 @@ def do_import(db_conn, def_config):
 
 
 @when(step_parse('updating(?P<do_postcodes> with postcodes)?'), target_fixture='place_ids')
-def do_update(db_conn, update_config, do_postcodes):
+def do_update(db_conn, def_config, do_postcodes):
     """ Run a simplified version of a single Nominatim update run.
     """
+    cli.nominatim(['refresh', '--functions'], def_config.environ)
+
     with db_conn.cursor() as cur:
         cur.execute('SELECT flush_deleted_places()')
     db_conn.commit()
 
-    cli.nominatim(['index', '-q'], update_config.environ)
+    cli.nominatim(['index', '-q'], def_config.environ)
 
     if do_postcodes is not None:
-        cli.nominatim(['refresh', '--postcodes'], update_config.environ)
+        cli.nominatim(['refresh', '--postcodes'], def_config.environ)
 
     return _collect_place_ids(db_conn)
 
 
-@when('updating relations', target_fixture=None)
-def do_update_relations(db_conn, update_config, datatable):
-    """ Update associatedStreet relations in place_associated_street.
-        Simulates what osm2pgsql flex does: DELETE all existing rows for the
-        relation then re-INSERT the new member list.
-    """
-    id_idx = datatable[0].index('id')
-    memb_idx = datatable[0].index('members')
-    with db_conn.cursor() as cur:
-        for line in datatable[1:]:
-            relation_id = int(line[id_idx])
-            raw_tags = {k[5:]: v for k, v in zip(datatable[0], line)
-                        if k.startswith("tags+")}
-            # DELETE all old rows – trigger invalidates any house members.
-            cur.execute('DELETE FROM place_associated_street WHERE relation_id = %s',
-                        (relation_id,))
-            # Re-INSERT the new member list when the relation is still live.
-            if raw_tags.get('type') == 'associatedStreet' and line[memb_idx]:
-                for member in line[memb_idx].split(','):
-                    m = re.fullmatch(r'\s*([RWN])(\d+)(?::(\S+))?\s*', member)
-                    if not m:
-                        raise ValueError(f'Illegal member {member}.')
-                    cur.execute(
-                        """INSERT INTO place_associated_street
-                               (relation_id, member_type, member_id, member_role)
-                               VALUES (%s, %s, %s, %s)""",
-                        (relation_id, m[1], int(m[2]), m[3] or ''))
-
-
 @when(step_parse(r'marking for delete (?P<otype>[NRW])(?P<oid>\d+)'),
       converters={'oid': int})
-def do_delete_place(db_conn, update_config, node_grid, otype, oid):
+def do_delete_place(db_conn, node_grid, otype, oid):
     """ Remove the given OSM object from the database.
     """
     with db_conn.cursor() as cur:

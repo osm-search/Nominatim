@@ -23,10 +23,10 @@ Feature: Update parenting of objects
          | W1     | W2              | 3 |
          | N1     | W2              | 3 |
 
-        Given the places
+        Given the place updates
          | osm | class    | type | street | addr_place | housenr | geometry    |
          | W1  | building | yes  | foo    | nowhere    | 3       | (5,6,7,8,5) |
-        And the places
+        And the place updates
          | osm | class   | type | name |
          | N1  | amenity | bank | well |
         When updating
@@ -54,7 +54,7 @@ Feature: Update parenting of objects
          | object | parent_place_id |
          | N1     | W1              |
 
-        Given the places
+        Given the place updates
          | osm | class   | type        | name     | geometry |
          | W2  | highway | residential | X street | 3,4      |
         When updating
@@ -81,7 +81,7 @@ Feature: Update parenting of objects
          | object | parent_place_id |
          | N1     | W2              |
 
-        Given the places
+        Given the place updates
          | osm | class   | type        | name     | geometry |
          | W2  | highway | residential | B street | 3,4      |
         When updating
@@ -108,7 +108,7 @@ Feature: Update parenting of objects
          | object | parent_place_id |
          | N1     | W1              |
 
-        Given the places
+        Given the place updates
          | osm | class   | type        | name     | geometry |
          | W2  | highway | residential | X street | 3,4      |
         When updating
@@ -136,7 +136,7 @@ Feature: Update parenting of objects
          | object | parent_place_id |
          | N1     | N4              |
 
-        Given the places
+        Given the place updates
          | osm | class   | type        | name     | geometry |
          | N5  | place   | village     | Cdorf    | 5        |
         When updating
@@ -164,7 +164,7 @@ Feature: Update parenting of objects
          | object | parent_place_id |
          | N1     | N5              |
 
-        Given the places
+        Given the place updates
          | osm | class   | type        | name     | geometry |
          | N5  | place   | village     | Cdorf    | 5        |
         When updating
@@ -194,7 +194,7 @@ Feature: Update parenting of objects
          | object | parent_place_id |
          | N1     | W1              |
 
-        When updating relations
+        Given the relation updates
          | id | members             | tags+type        |
          | 1  | W2:street,N1:house  | associatedStreet |
         When updating
@@ -225,7 +225,7 @@ Feature: Update parenting of objects
          | object | parent_place_id |
          | N1     | W1              |
 
-        When updating relations
+        Given the relation updates
          | id | members   | tags+type        |
          | 1  | W1:street | associatedStreet |
         When updating
@@ -255,7 +255,7 @@ Feature: Update parenting of objects
          | object | parent_place_id |
          | N1     | W1              |
 
-        When updating relations
+        Given the relation updates
          | id | members             | tags+type        |
          | 1  | W2:street,N1:house  | associatedStreet |
         When updating

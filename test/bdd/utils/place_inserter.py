@@ -7,11 +7,13 @@
 """
 Helper classes for filling the place table.
 """
+import re
 import ast
 import random
 import string
 
 import psycopg.sql as pysql
+from psycopg.types.json import Json
 
 from .geometry_alias import ALIASES
 from .grid import Grid
@@ -48,6 +50,8 @@ class PlaceColumn:
             getattr(self, '_set_key_' + key)(value)
         elif key.startswith('name+'):
             self._add_hstore('name', key[5:], value)
+        elif key.startswith('tags+'):
+            self._add_json_dict('tags', key[5:], value)
         elif key.startswith('extra+'):
             self._add_hstore('extratags', key[6:], value)
         elif key.startswith('addr+'):
@@ -77,6 +81,15 @@ class PlaceColumn:
     def _set_key_nodes(self, value):
         self.columns['nodes'] = [int(x) for x in value.split(',')]
 
+    def _set_key_members(self, value):
+        members = []
+        for member in value.split(','):
+            m = re.fullmatch(r'\s*([RWN])(\d+)(?::(\S+))?\s*', member)
+            if not m:
+                raise ValueError(f'Illegal member {member}.')
+            members.append({'ref': int(m[2]), 'role': m[3] or '', 'type': m[1]})
+        self.columns['members'] = Json(members)
+
     def _set_key_housenr(self, value):
         if value:
             self._add_hstore('address', 'housenumber', value)
@@ -105,6 +118,12 @@ class PlaceColumn:
             self.columns[column][key] = value
         else:
             self.columns[column] = {key: value}
+
+    def _add_json_dict(self, column, key, value):
+        if column in self.columns:
+            self.columns[column].obj[key] = value
+        else:
+            self.columns[column] = Json({key: value})
 
     def _set_key_geometry(self, value):
         self.columns['geometry'] = pysql.SQL(self._value_to_wkt(value))
@@ -144,9 +163,3 @@ class PlaceColumn:
                         + random.choices(string.printable, k=random.randrange(30))),
             }
         return self
-
-    def db_delete(self, cursor):
-        """ Issue a delete for the given OSM object.
-        """
-        cursor.execute('DELETE FROM place WHERE osm_type = %s and osm_id = %s',
-                       (self.columns['osm_type'], self.columns['osm_id']))

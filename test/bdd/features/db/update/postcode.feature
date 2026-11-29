@@ -14,10 +14,11 @@ Feature: Update of postcode
         Then result 0 contains
          | object |
          | R1 |
-        Given the postcodes
+
+        Given the postcode updates
           | osm | postcode | centroid | geometry |
           | R1  | 54321    | 9        | (1,2,3,4,1) |
-        When refreshing postcodes
+        When updating with postcodes
         And geocoding "12345"
         Then exactly 0 results are returned
         When geocoding "54321"
@@ -33,13 +34,14 @@ Feature: Update of postcode
         Then location_postcodes contains exactly
            | country_code | postcode | centroid!wkt |
            | de           | 01982    | country:de |
-        Given the postcodes
+
+        Given the postcode updates
            | osm | postcode | centroid   |
            | N66 | 99201    | country:fr |
-        When updating places
+        And the place updates
            | osm | class | type  | addr+postcode | addr+housenumber | geometry |
            | N35 | place | house | 4567          | 5                | country:ch |
-        And refreshing postcodes
+        When updating with postcodes
         Then location_postcodes contains exactly
            | country_code | postcode | centroid!wkt |
            | de           | 01982    | country:de |
@@ -52,8 +54,9 @@ Feature: Update of postcode
            | N34 | place | house | 01982         | 111              | country:de |
            | N35 | place | house | 4567          | 5                | country:ch |
         When importing
+
         And marking for delete N34
-        And refreshing postcodes
+        When updating with postcodes
         Then location_postcodes contains exactly
            | country_code | postcode | centroid!wkt |
            | ch           | 4567     | country:ch |
@@ -64,8 +67,9 @@ Feature: Update of postcode
            | N34 | place | house | 01982         | 111              | country:de |
            | N35 | place | house | 01982         | 5                | country:fr |
         When importing
+
         And marking for delete N34
-        And refreshing postcodes
+        When updating with postcodes
         Then location_postcodes contains exactly
            | country_code | postcode | centroid!wkt|
            | fr           | 01982    | country:fr |
@@ -75,10 +79,11 @@ Feature: Update of postcode
            | osm | class | type     | addr+postcode | geometry |
            | N34 | place | postcode | 01982         | country:de |
         When importing
-        And updating places
+
+        Given the place updates
            | osm | class | type     | addr+postcode |  geometry |
            | N34 | place | postcode | 20453         | country:de |
-        And refreshing postcodes
+        When updating with postcodes
         Then location_postcodes contains exactly
            | country_code | postcode | centroid!wkt |
            | de           | 20453    | country:de |
@@ -99,7 +104,9 @@ Feature: Update of postcode
         Then location_postcodes contains exactly
            | postcode | centroid!wkt | parent_place_id |
            | 12345    | 9            | R2              |
+
         When marking for delete R2
+        When updating with postcodes
         Then location_postcodes contains exactly
            | country_code | postcode | centroid!wkt | parent_place_id |
            | de           | 12345    | 9            | R1              |
@@ -118,10 +125,11 @@ Feature: Update of postcode
            | country_code | postcode | osm_id | centroid!wkt |
            | de           | 44321    | -      | 9            |
            | de           | 00245    | -      | 8            |
-        Given the postcodes
+
+        Given the postcode updates
            | osm | postcode | centroid | geometry    |
            | R45 | 00245    | 9        | (1,3,5,2,1) |
-        When refreshing postcodes
+        When updating with postcodes
         Then location_postcodes contains exactly
            | country_code | postcode | osm_id | centroid!wkt |
            | de           | 00245    | 45     | 9            |
@@ -142,8 +150,9 @@ Feature: Update of postcode
         Then location_postcodes contains exactly
            | country_code | postcode | osm_id | centroid!wkt |
            | de           | 00245    | 45     | 9            |
+
         When marking for delete R45
-        And refreshing postcodes
+        When updating with postcodes
         Then location_postcodes contains exactly
            | country_code | postcode | osm_id | centroid!wkt |
            | de           | 44321    | -      | 9            |

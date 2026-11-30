@@ -335,3 +335,47 @@ Feature: Import with custom styles by osm2pgsql
         Then place contains exactly
             | object | class   | type        |
             | N1     | highway | residential |
+
+    Scenario: Custom primary tag selector
+        Given the lua style file
+            """
+            local flex = require('import-full')
+
+            flex.set_primary_tag_selector(function(place) return 'always', 'this' end)
+            """
+        When loading osm data
+            """
+            n1 Thighway=residential x0 y0
+            n305 Tamenity=playground x1 y1
+            """
+        Then place contains exactly
+            | object | class  | type | categories!set            |
+            | N1     | always | this | 'osm.highway.residential' |
+            | N305   | always | this | 'osm.amenity.playground'  |
+
+    Scenario: Custom category factory
+        Given the lua style file
+            """
+            local flex = require('import-full')
+
+            local default_categories = flex.get_default_category_factory()
+
+            flex.set_category_factory(function(place)
+                local categories = default_categories(place)
+
+                if place.admin_level < 15 then
+                    table.insert(categories, 'admin.' .. place.object.tags.admin_level)
+                end
+
+                return categories
+            end)
+            """
+        When loading osm data
+            """
+            n1 Tplace=city,admin_level=3.5 x0 y0
+            n305 Tplace=town,admin_level=4 x1 y1
+            """
+        Then place contains exactly
+            | object | class | type | categories!set             |
+            | N1     | place | city | 'osm.place.city'           |
+            | N305   | place | town | 'osm.place.town','admin.4' |

@@ -28,7 +28,7 @@ local NAMES = {}
 local NAME_FILTER = nil
 local ADDRESS_TAGS = {}
 local ADDRESS_FILTER = nil
-local CLASSIFICATION_TAG_FILTER
+local PRIMARY_TAG_SELECTOR
 local CATEGORY_FACTORY
 local EXTRATAGS_FILTER
 local REQUIRED_EXTRATAGS_FILTER
@@ -641,7 +641,7 @@ end
 
 
 local function insert_place(o)
-    local k, v = CLASSIFICATION_TAG_FILTER(o)
+    local k, v = PRIMARY_TAG_SELECTOR(o)
     local categories = CATEGORY_FACTORY(o)
 
     local extra = EXTRATAGS_FILTER(o, k, v) or {}
@@ -903,7 +903,7 @@ local CLASSIFICATION_TAG_PRIO = {
     tourism = {0, attraction = -7}
 }
 
-local function default_classification_tag_filter(place)
+local function default_maintag_selector(place)
     if #place.main_tags == 1 then
         return next(place.main_tags)
     end
@@ -926,7 +926,7 @@ local function default_classification_tag_filter(place)
     return best_k, best_v
 end
 
-CLASSIFICATION_TAG_FILTER = default_classification_tag_filter
+PRIMARY_TAG_SELECTOR = default_maintag_selector
 
 --------- Category computation ------------------------------
 
@@ -1190,6 +1190,18 @@ function module.set_relation_types(data)
             module.RELATION_TYPES[k] = module.relation_as_multiline
         end
     end
+end
+
+function module.set_primary_tag_selector(func)
+    PRIMARY_TAG_SELECTOR = func
+end
+
+function module.set_category_factory(func)
+    CATEGORY_FACTORY = func
+end
+
+function module.get_default_category_factory(func)
+    return default_category_factory
 end
 
 function module.set_entrance_filter(data)

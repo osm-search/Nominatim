@@ -900,7 +900,8 @@ local CLASSIFICATION_TAG_PRIO = {
     historic = {-6},
     healthcare = {-1},
     junction = {1},
-    tourism = {0, attraction = -7}
+    tourism = {0, attraction = -7},
+    waterway = {0, river = 1, stream = 1, canal = 1, drain = 1, ditch = 1}
 }
 
 local function default_maintag_selector(place)

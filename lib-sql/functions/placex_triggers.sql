@@ -323,7 +323,7 @@ BEGIN
     END LOOP;
   END IF;
 
-  -- If categories contain a place tag, look for linked nodes by their place type.
+  -- If extratags contain a place tag, look for linked nodes by their place type.
   -- Area and node still have to have the same name.
   IF bnd_name is not null THEN
     IF bnd.extratags ? 'place' THEN
@@ -795,7 +795,7 @@ BEGIN
 
 
   -- Record the entrance node locations
-  IF NEW.osm_type = 'W' and (NEW.rank_search > 27 or NEW.categories <@ 'osm.landuse' or NEW.categories <@ 'osm.leisure') THEN
+  IF NEW.osm_type = 'W' and (NEW.rank_search > 27 or NEW.class IN ('landuse', 'leisure')) THEN
     PERFORM place_update_entrances(NEW.place_id, NEW.osm_id);
   END IF;
 
@@ -838,7 +838,7 @@ BEGIN
   END IF;
 
   -- We must always increase the address level relative to the admin boundary.
-  IF NEW.categories <@ 'osm.boundary.administrative'
+  IF NEW.class = 'boundary' and NEW.type = 'administrative'
      and NEW.osm_type = 'R' and NEW.rank_address > 0
   THEN
     -- First, check that admin boundaries do not overtake each other rank-wise.
@@ -850,7 +850,7 @@ BEGIN
                    THEN ST_Equals(geometry, NEW.geometry)
                    ELSE false END) as is_same
       FROM placex
-      WHERE osm_type = 'R' and categories <@ 'osm.boundary.administrative'
+      WHERE osm_type = 'R' and class = 'boundary' and type = 'administrative'
             and admin_level < NEW.admin_level and admin_level > 3
             and rank_address between 1 and 25 -- for index selection
             and ST_GeometryType(geometry) in ('ST_Polygon','ST_MultiPolygon') -- for index selection
@@ -881,7 +881,7 @@ BEGIN
           FROM placex,
                LATERAL compute_place_rank(country_code, 'A', class, type,
                                           admin_level, False) prank
-          WHERE categories <@ 'osm.place' and rank_address between 1 and 23
+          WHERE class = 'place' and rank_address between 1 and 23
                 and prank.address_rank >= NEW.rank_address
                 and ST_GeometryType(geometry) in ('ST_Polygon','ST_MultiPolygon') -- select right index
                 and ST_Contains(geometry, NEW.geometry)
@@ -891,7 +891,7 @@ BEGIN
           NEW.rank_address := location.rank_address + 2;
         END LOOP;
     END IF;
-  ELSEIF NEW.categories <@ 'osm.place'
+  ELSEIF NEW.class = 'place'
          and ST_GeometryType(NEW.geometry) in ('ST_Polygon', 'ST_MultiPolygon')
          and NEW.rank_address between 16 and 23
   THEN
@@ -912,7 +912,7 @@ BEGIN
         LOOP
           NEW.rank_address := location.rank_address + 2;
         END LOOP;
-  ELSEIF NEW.categories <@ 'osm.place' and NEW.osm_type = 'N'
+  ELSEIF NEW.class = 'place' and NEW.osm_type = 'N'
          and NEW.rank_address between 16 and 23
   THEN
     -- If a place node is contained in an admin or place boundary with the same
@@ -926,8 +926,8 @@ BEGIN
         WHERE osm_type = 'R'
               and rank_address between 1 and 25 -- select right index
               and ST_GeometryType(geometry) in ('ST_Polygon','ST_MultiPolygon') -- select right index
-              and ((categories <@ 'osm.place' and prank.address_rank = NEW.rank_address)
-                   or (categories <@ 'osm.boundary' and rank_address = NEW.rank_address))
+              and ((class = 'place' and prank.address_rank = NEW.rank_address)
+                   or (class = 'boundary' and rank_address = NEW.rank_address))
               and geometry && NEW.centroid and _ST_Covers(geometry, NEW.centroid)
         LIMIT 1
     LOOP
@@ -941,7 +941,7 @@ BEGIN
   NEW.postcode := null;
 
   -- Waterway ways are linked when they are part of a relation and have the same category.
-  IF NEW.osm_type = 'R' and NEW.categories <@ 'osm.waterway'
+  IF NEW.osm_type = 'R' and NEW.class = 'waterway'
      and NEW.rank_search < 26
      and ST_GeometryType(NEW.geometry) in ('ST_LineString', 'ST_MultiLineString') THEN
 {% if db.middle_db_format == '1' %}
@@ -952,8 +952,8 @@ BEGIN
                 {% if debug %}RAISE WARNING 'waterway parent %, child %/%', NEW.osm_id, i, relation_members[i];{% endif %}
                 FOR linked_node_id IN SELECT place_id FROM placex
                   WHERE osm_type = 'W' and osm_id = substring(relation_members[i],2,200)::bigint
-                  and categories ~ 'osm.waterway.river|stream|canal|drain|ditch'::lquery
-                  and ( relation_members[i+1] != 'side_stream' or NEW.name->'name' = name->'name')
+                  and class = 'waterway' and type IN ('river', 'stream', 'canal', 'drain', 'ditch')
+                  and (relation_members[i+1] != 'side_stream' or NEW.name->'name' = name->'name')
                 LOOP
                   UPDATE placex SET linked_place_id = NEW.place_id WHERE place_id = linked_node_id;
                   {% if 'search_name' in db.tables %}
@@ -977,7 +977,7 @@ BEGIN
         FOR linked_node_id IN
           SELECT place_id FROM placex
           WHERE osm_type = 'W' and osm_id = (relation_member->>'ref')::bigint
-                and categories ~ 'osm.waterway.river|stream|canal|drain|ditch'::lquery
+                and class = 'waterway' and type IN ('river', 'stream', 'canal', 'drain', 'ditch')
                 and (relation_member->>'role' != 'side_stream' or NEW.name->'name' = name->'name')
         LOOP
           UPDATE placex SET linked_place_id = NEW.place_id WHERE place_id = linked_node_id;
@@ -1144,7 +1144,7 @@ BEGIN
   END IF;
   {% endif %}
   IF NEW.admin_level = 2
-     AND NEW.categories <@ 'osm.boundary.administrative'
+     AND NEW.class = 'boundary' and NEW.type = 'administrative'
      AND NEW.country_code IS NOT NULL AND NEW.osm_type = 'R'
   THEN
     -- Update the list of country names.
@@ -1180,7 +1180,7 @@ BEGIN
     -- Rank 0 features may also span multiple administrative areas (e.g. lakes)
     -- so use the geometry here too. Just make sure the areas don't become too
     -- large.
-    IF NEW.categories <@ 'osm.natural' or max_rank > 10 THEN
+    IF NEW.class = 'natural' or max_rank > 10 THEN
       geom := NEW.geometry;
     END IF;
   ELSEIF NEW.rank_address > 25 THEN
@@ -1211,7 +1211,7 @@ BEGIN
       {% if debug %}RAISE WARNING 'added to location (full)';{% endif %}
     END IF;
 
-    IF NEW.rank_search between 26 and 27 and NEW.categories <@ 'osm.highway' THEN
+    IF NEW.rank_address between 26 and 27 THEN
       result := insertLocationRoad(NEW.partition, NEW.place_id, NEW.country_code, NEW.geometry);
       {% if debug %}RAISE WARNING 'insert into road location table (full)';{% endif %}
     END IF;

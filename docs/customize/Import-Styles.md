@@ -67,7 +67,8 @@ flex.load_topic('full', {with_extratags = true})
 When Nominatim processes an OSM object, it looks for four kinds of tags:
 The _main tags_ classify what kind of place the OSM object represents. One
 OSM object can have more than one main tag. All of them end up in the same
-database entry, which gets one _category_ per main tag. _Name tags_ represent
+database entry. One tag will be selected as the _primary tag_, which defines
+the primary type of the place. _Name tags_ represent
 searchable names of the place. _Address tags_ are used to compute the address
 information of the place. Address tags are used for searching and for creating
 a display name of the place.
@@ -85,24 +86,27 @@ as which kind of tag.
 
 ### Categories
 
-A category is derived from a main tag and written as `osm.<key>.<value>`.
-An object tagged with `tourism=hotel` and `amenity=restaurant` therefore gets
-the categories `osm.tourism.hotel` and `osm.amenity.restaurant`. Categories are
-hierarchical and can be used to filter search results, see the
-[search API](../api/Search.md#result-restriction).
+Categories are customizable tags that can be attached to a place. They
+are organised as hierarchical labels that are separated by dots. Each
+label part may only consist of ASCII letters (upper- or lower-case), digits
+and underscore. Categories allow for custom filtering of results,
+see the [search API](../api/Search.md#result-restriction).
 
-A key or value may only be turned into a category label if it consists
-solely of ASCII letters (upper- or lower-case), digits, underscore and
-hyphen; hyphens are then replaced with underscores, so the resulting label
-itself never contains one. A main tag whose value contains any other
+By default the categories of a place are derived from the main tags.
+Each main tag is converted to the form `osm.<key>.<value>`.
+An object tagged with `tourism=hotel` and `amenity=restaurant` therefore gets
+the categories `osm.tourism.hotel` and `osm.amenity.restaurant`.
+A key or value will only be turned into a category label if it it confirms
+to the label format described above except for hyphens. Hyphens are replaced
+with underscores. A main tag whose value contains an invalid
 character gets the category `osm.<key>.yes`. When the key itself contains
 such a character, then no category is created for the tag at all.
 
-Nominatim also needs a single main tag to classify and rank the place. It is
+Nominatim also needs a single primary tag to classify and rank the place. It is
 saved as the `class` and `type` of the place and returned in the
 `category`/`type` fields of a result. When an object has more than one main
-tag, then the alphabetically first key/value pair wins. Tags classified as
-`fallback` (see [below](#main-tags)) never win against another main tag.
+tag, then there is a built-in hierarchy that determines which main tag
+becomes the primary tag.
 
 ## Changing the recognized tags
 
@@ -134,7 +138,7 @@ The following classifications are recognized:
 | always          | Unconditionally use this tag as a main tag. |
 | named           | Consider as main tag, when the object has a primary name (see [names](#name-tags) below) |
 | named_with_key  | Consider as main tag, when the object has a primary name with a domain prefix. For example, if the main tag is  `bridge=yes`, then it will only be used, if there is a tag `bridge:name[:XXX]` for the same object. If this property is set, all names that are not domain-specific are ignored. |
-| fallback        | Use as main tag, but only make it the class and type of the place when no other main tag was found. Fallback always implies `named`, i.e. fallbacks are only tried for objects with primary names. |
+| fallback        | _No longer used. Now an alias of 'named'._ |
 | postcode_area   | Tag indicates a postcode area. Copy area into the table of postcodes but only when the object is a relation and has a postcode tagged. |
 | delete          | Completely ignore the tag in any further processing |
 | extra           | Move the tag to extratags and then ignore it for further processing |
@@ -250,6 +254,74 @@ Furthermore it offers two convenience functions:
     be indexed. Note that it is not necessary to check the key and value
     of the main tag because the function is only used for the specific
     main tag.
+
+##### Customizing the primary tag
+
+Before saving the place to the data base, a primary tag is chosen from the
+main tag candidates for the object. You can define your own function for
+setting the primary tag with the `set_primary_tag_selector()` function.
+Give it the selector function as a parameter. The function takes a Place
+object as described above and must return a tuple of strings with the key
+and value for the primary tag.
+
+!!! example
+    ``` lua
+    local flex = require('import-full')
+
+    flex.set_primary_tag_selector(function(place)
+        if place.object.tags.place ~= nil then
+          return place.object.tags.place
+        end
+
+        return next(place.main_tags)
+    end)
+    ```
+
+    In this example, a place tag on the OSM object will be prioritised
+    as primary tag before choosing a random main tag.
+
+!!! warning
+    The primary tags is used by Nominatim to assign [ranks](../Ranking.md) to
+    a place. This in turn determines how addresses are computed and assigned.
+    Be mindful of that when changing the priorties by which the primary tag is
+    assigned from the main tags.
+
+
+##### Selecting custom categories
+
+The default category assignment makes categories out of the main tags of
+the place. You can define your own function for assigning categories with
+the `set_category_factory()` function. It takes your category compitation
+function as a parameter. This function must take a Place object as a
+parameter and return a list of strings with the categories. You are responsible
+to ensure that the category names follow the required format. Badly formated
+categories will result in SQL errors.
+
+
+!!! example
+    ``` lua
+    local flex = require('import-full')
+
+    local default_categories = flex.get_default_category_factory()
+
+    flex.set_category_factory(function(place)
+        local categories = default_categories(place)
+
+        if place.admin_level < 15 then
+            table.insert(categories, 'admin.' .. place.object.tags.admin_level)
+        end
+
+        return categories
+    end)
+    ```
+
+    This example extends the default categories with a special `admin.`
+    category that contains the admin level, allowing search to filter
+    results by admin_level. The function `get_default_category_factory()`
+    is provided for convenience so that you can call the default handler
+    from your own function if you only want to add your own categories to
+    already existing ones. When creating your own categories, keep in mind
+    that the `osm.` is reserved for reflecting actual OSM tags.
 
 
 ### Ignored tags
@@ -409,7 +481,7 @@ the fields are replaced as a whole.)
     In this example all tags which begin with `addr:` will be saved in
     the address tag list. If one of the tags is `addr:housenumber`, the
     object will fall back to be entered as a `place=house` in the database
-    unless there is another interested main tag to be found.
+    unless there is another interesting main tag to be found.
 
     Tags with keys `country_code` and `ISO3166-1` are saved with their
     value under `country` in the address tag list. The same thing happens

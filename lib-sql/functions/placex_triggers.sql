@@ -746,6 +746,7 @@ DECLARE
   is_place_address BOOLEAN;
   result BOOLEAN;
   bnd_place_type ltree;
+  linked_category ltree;
 BEGIN
   -- deferred delete
   IF OLD.indexed_status = 100 THEN
@@ -770,6 +771,13 @@ BEGIN
     DELETE FROM place_addressline WHERE place_id = NEW.place_id;
     result := deleteRoad(NEW.partition, NEW.place_id);
     result := deleteLocationArea(NEW.partition, NEW.place_id, NEW.rank_search);
+  END IF;
+
+  -- The place was linked before. Remove the place category taken over
+  -- from the linked place. It is added again if the link still exists.
+  IF NEW.class != 'place' AND NEW.extratags ? 'linked_place' THEN
+    NEW.categories := array(SELECT c FROM unnest(NEW.categories) AS c
+                            WHERE NOT c <@ 'osm.place');
   END IF;
 
   NEW.extratags := NEW.extratags - 'linked_place'::TEXT;
@@ -881,7 +889,7 @@ BEGIN
           FROM placex,
                LATERAL compute_place_rank(country_code, 'A', class, type,
                                           admin_level, False) prank
-          WHERE categories <@ 'osm.place' and rank_address between 1 and 23
+          WHERE class = 'place' and rank_address between 1 and 23
                 and prank.address_rank >= NEW.rank_address
                 and ST_GeometryType(geometry) in ('ST_Polygon','ST_MultiPolygon') -- select right index
                 and ST_Contains(geometry, NEW.geometry)
@@ -926,7 +934,7 @@ BEGIN
         WHERE osm_type = 'R'
               and rank_address between 1 and 25 -- select right index
               and ST_GeometryType(geometry) in ('ST_Polygon','ST_MultiPolygon') -- select right index
-              and ((categories <@ 'osm.place' and prank.address_rank = NEW.rank_address)
+              and ((class = 'place' and prank.address_rank = NEW.rank_address)
                    or (categories <@ 'osm.boundary' and rank_address = NEW.rank_address))
               and geometry && NEW.centroid and _ST_Covers(geometry, NEW.centroid)
         LIMIT 1
@@ -1100,6 +1108,14 @@ BEGIN
     NEW.extratags := hstore('linked_' || location.class, location.type)
                      || coalesce(location.extratags, ''::hstore)
                      || coalesce(NEW.extratags, ''::hstore);
+
+    -- take over the place category of the linked place
+    linked_category := location.categories ?<@ 'osm.place';
+    IF NEW.class != 'place' AND linked_category is not null
+       AND NOT coalesce(linked_category = ANY(NEW.categories), false)
+    THEN
+      NEW.categories := array_append(NEW.categories, linked_category);
+    END IF;
 
     -- mark the linked place (excludes from search results)
     -- Force reindexing to remove any traces from the search indexes and

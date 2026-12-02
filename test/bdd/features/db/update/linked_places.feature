@@ -360,3 +360,99 @@ Feature: Updates of linked places
             | N1     | R1              | 20           |
             | R1     | -               | 20           |
             | N2     | -               | 16           |
+
+
+    Scenario: Remove inherited place category when linkee is removed
+        Given the 0.1 grid
+         | 10 |   | 11 |
+         |    | 1 |    |
+         | 13 |   | 12 |
+        Given the places
+            | osm | class | type | name |
+            | N1  | place | city | foo  |
+        And the places
+            | osm | class    | type           | name | admin | geometry         |
+            | R1  | boundary | administrative | foo  | 8     | (10,11,12,13,10) |
+        When importing
+        Then placex contains
+            | object | categories                                   |
+            | R1     | osm.boundary.administrative, osm.place.city |
+
+        When marking for delete N1
+        When updating
+        Then placex contains
+            | object | categories                  |
+            | R1     | osm.boundary.administrative |
+
+    Scenario: Replace inherited place category when linkee type changes
+        Given the 0.1 grid
+         | 10 |   | 11 |
+         |    | 1 |    |
+         | 13 |   | 12 |
+        Given the places
+            | osm | class | type | name |
+            | N1  | place | city | foo  |
+        And the places
+            | osm | class    | type           | name | admin | geometry         |
+            | R1  | boundary | administrative | foo  | 8     | (10,11,12,13,10) |
+        When importing
+        Then placex contains
+            | object | categories                                   |
+            | R1     | osm.boundary.administrative, osm.place.city |
+
+        Given the place updates
+            | osm | class | type | name |
+            | N1  | place | town | foo  |
+        When updating
+        Then placex contains
+            | object | categories                                   |
+            | R1     | osm.boundary.administrative, osm.place.town |
+
+    Scenario: Remove inherited place category when linkee is renamed
+        Given the 0.1 grid
+         | 10 |   | 11 |
+         |    | 1 |    |
+         | 13 |   | 12 |
+        Given the places
+            | osm | class | type | name |
+            | N1  | place | city | foo  |
+        And the places
+            | osm | class    | type           | name | admin | geometry         |
+            | R1  | boundary | administrative | foo  | 8     | (10,11,12,13,10) |
+        When importing
+        Then placex contains
+            | object | categories                                   |
+            | R1     | osm.boundary.administrative, osm.place.city |
+
+        Given the place updates
+            | osm | class | type | name |
+            | N1  | place | city | bar  |
+        When updating
+        Then placex contains
+            | object | linked_place_id |
+            | N1     | -               |
+        And placex contains
+            | object | categories                  |
+            | R1     | osm.boundary.administrative |
+
+    Scenario: Place areas keep their own place category when unlinked
+        Given the 0.1 grid
+         | 10 |   | 11 |
+         |    | 1 |    |
+         | 13 |   | 12 |
+        Given the places
+            | osm | class | type   | name |
+            | N1  | place | suburb | foo  |
+        And the places
+            | osm | class | type   | name | geometry         |
+            | W1  | place | suburb | foo  | (10,11,12,13,10) |
+        When importing
+        Then placex contains
+            | object | linked_place_id |
+            | N1     | W1              |
+
+        When marking for delete N1
+        When updating
+        Then placex contains
+            | object | categories       |
+            | W1     | osm.place.suburb |

@@ -158,6 +158,7 @@ BEGIN
       UPDATE placex x
         SET name = p.name,
             extratags = p.extratags,
+            categories = p.categories,
             indexed_status = 2
         FROM place p
         WHERE x.place_id = existingplacex.linked_place_id

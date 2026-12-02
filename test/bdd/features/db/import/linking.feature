@@ -266,3 +266,23 @@ Feature: Linking of places
         Then placex contains
             | object | name+_place_name | name+_place_name:es |
             | R1     | Popayán          | Popayán             |
+
+
+    Scenario: Linked boundary inherits the place category of the linkee
+        Given the 0.1 grid
+         | 10 |   | 11 |
+         |    | 1 |    |
+         | 13 |   | 12 |
+        Given the places
+         | osm | class | type | name |
+         | N1  | place | city | foo  |
+        And the places
+         | osm | class    | type           | name | admin | geometry         |
+         | R1  | boundary | administrative | foo  | 8     | (10,11,12,13,10) |
+        When importing
+        Then placex contains
+         | object | linked_place_id |
+         | N1     | R1              |
+        And placex contains
+         | object | categories                                   |
+         | R1     | osm.boundary.administrative, osm.place.city |

@@ -118,3 +118,11 @@ To learn about how to add your own custom sanitizer, see the section on
         heading_level: 6
         docstring_section_style: spacy
 
+### transliterate-names
+
+::: nominatim_db.tokenizer.sanitizers.transliterate_names
+    options:
+        members: False
+        heading_level: 6
+        docstring_section_style: spacy
+

@@ -40,6 +40,14 @@ or
 
 The name of the pytest binary depends on your installation.
 
+To speed up the tests, they can be run in parallel using pytest-xdist,
+which is part of the `test` dependency group:
+
+    pytest test/python -n auto
+
+`-n auto` starts one worker per CPU core. Use `-n <number>` to set the
+number of workers explicitly. Each worker creates its own test database.
+
 ## BDD Functional Tests (`test/bdd`)
 
 Functional tests are written as BDD instructions. For more information on
@@ -51,6 +59,9 @@ the philosophy of BDD testing, read the Wikipedia article on
 To run the functional tests, do
 
     pytest test/bdd
+
+The BDD tests do not support parallel execution yet. Do not use the `-n`
+option here.
 
 You can run a single feature file using expression matching:
 

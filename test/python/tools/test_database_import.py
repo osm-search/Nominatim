@@ -9,6 +9,7 @@ Tests for functions to import a new database.
 """
 from pathlib import Path
 
+import os
 import pytest
 import pytest_asyncio  # noqa
 import psycopg
@@ -19,7 +20,7 @@ from nominatim_db.errors import UsageError
 
 
 class TestDatabaseSetup:
-    DBNAME = 'test_nominatim_python_unittest'
+    DBNAME = 'test_nominatim_python_unittest' + os.environ.get('PYTEST_XDIST_WORKER', '')
 
     @pytest.fixture(autouse=True)
     def setup_nonexistant_db(self):

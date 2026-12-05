@@ -111,7 +111,14 @@ jobs:
 
             - name: Install test prerequisites (apt)
               run: |
-                  sudo apt-get install -y -qq python3-pytest python3-pytest-asyncio uvicorn python3-falcon python3-aiosqlite python3-pyosmium
+                  sudo apt-get install -y -qq \
+                    python3-aiosqlite \
+                    python3-falcon \
+                    python3-pyosmium \
+                    python3-pytest \
+                    python3-pytest-asyncio \
+                    python3-pytest-xdist \
+                    uvicorn
                   ./venv/bin/pip install -U pytest-bdd
               if: matrix.dependencies == 'apt'
 
@@ -121,7 +128,7 @@ jobs:
               if: matrix.dependencies == 'pip'
 
             - name: Python unit tests
-              run: ../venv/bin/python -m pytest test/python
+              run: ../venv/bin/python -m pytest test/python -n auto
               working-directory: Nominatim
 
             - name: BDD tests
@@ -200,7 +207,7 @@ jobs:
 
             - name: Python unit tests
               run: |
-                  python -m pytest test/python -k "not (import_osm or run_osm2pgsql)"
+                  python -m pytest test/python -n auto -k "not (import_osm or run_osm2pgsql)"
               working-directory: Nominatim
 
     install-ubuntu:

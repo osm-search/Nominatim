@@ -46,7 +46,6 @@ include = [
     "lib-sql/**/*.sql",
     "lib-lua/**/*.lua",
     "settings",
-    "data/words.sql",
     "extra_src/nominatim_db/paths.py"
 ]
 
@@ -73,5 +72,4 @@ exclude = [
 "lib-lua" = "nominatim_db/resources/lib-lua"
 "settings" = "nominatim_db/resources/settings"
 "data/country_osm_grid.sql.gz" = "nominatim_db/resources/country_osm_grid.sql.gz"
-"data/words.sql" = "nominatim_db/resources/words.sql"
 "extra_src/nominatim_db/paths.py" = "nominatim_db/paths.py"

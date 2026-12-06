@@ -184,7 +184,9 @@ BEGIN
       WHERE place_id = existingplacex.place_id;
 
     -- When an existing way is updated, recalculate entrances
-    IF existingplacex.osm_type = 'W' and (existingplacex.rank_search > 27 or existingplacex.categories <@ 'osm.landuse' or existingplacex.categories <@ 'osm.leisure') THEN
+    IF existingplacex.osm_type = 'W'
+       and (existingplacex.rank_search > 27 or existingplacex.class IN ('landuse', 'leisure'))
+    THEN
       PERFORM place_update_entrances(existingplacex.place_id, existingplacex.osm_id);
     END IF;
   END IF;

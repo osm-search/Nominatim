@@ -29,7 +29,7 @@ def test_status_format_list():
     assert set(v1_format.list_formats(napi.StatusResult)) == STATUS_FORMATS
 
 
-@pytest.mark.parametrize('fmt', list(STATUS_FORMATS))
+@pytest.mark.parametrize('fmt', sorted(STATUS_FORMATS))
 def test_status_supported(fmt):
     assert v1_format.supports_format(napi.StatusResult, fmt)
 

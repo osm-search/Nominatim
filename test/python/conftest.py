@@ -5,6 +5,7 @@
 # Copyright (C) 2026 by the Nominatim developer community.
 # For a full list of authors see the git log.
 import itertools
+import os
 import sys
 import asyncio
 from pathlib import Path
@@ -53,7 +54,7 @@ def temp_db(monkeypatch):
     """ Create an empty database for the test. The database name is also
         exported into NOMINATIM_DATABASE_DSN.
     """
-    name = 'test_nominatim_python_unittest'
+    name = 'test_nominatim_python_unittest' + os.environ.get('PYTEST_XDIST_WORKER', '')
 
     with psycopg.connect(dbname='postgres', autocommit=True) as conn:
         with conn.cursor() as cur:

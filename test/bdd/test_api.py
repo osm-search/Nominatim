@@ -37,7 +37,7 @@ CONTENT_TYPES = {
 
 
 @pytest.fixture(autouse=True, scope='session')
-def session_api_test_db(pytestconfig):
+def session_api_test_db(pytestconfig, setup_shared_db):
     """ Create a Nominatim database from the official API test data.
         Will only recreate an existing database if --nominatim-purge
         was set.
@@ -53,12 +53,15 @@ def session_api_test_db(pytestconfig):
 
     dbm = DBManager(purge=pytestconfig.option.NOMINATIM_PURGE)
 
-    if not dbm.check_for_db(dbname):
+    def _import():
+        if dbm.check_for_db(dbname):
+            return
+
         try:
-            cli.nominatim(cli_args=['import', '--project-dir', str(TESTDB_PATH),
+            cli.nominatim(cli_args=['import', '--project-dir', str(TESTDB_PATH), '--threads', '1',
                                     '--osm-file', str(TESTDB_PATH / 'apidb-test-data.pbf')],
                           environ=config)
-            cli.nominatim(cli_args=['add-data', '--project-dir', str(TESTDB_PATH),
+            cli.nominatim(cli_args=['add-data', '--project-dir', str(TESTDB_PATH), '--threads', '1',
                                     '--tiger-data', str(TESTDB_PATH / 'tiger')],
                           environ=config)
             cli.nominatim(cli_args=['freeze', '--project-dir', str(TESTDB_PATH)],
@@ -70,6 +73,8 @@ def session_api_test_db(pytestconfig):
         except:  # noqa: E722
             dbm.drop_db(dbname)
             raise
+
+    setup_shared_db(dbname, _import)
 
 
 @pytest.fixture

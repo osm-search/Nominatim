@@ -7,6 +7,9 @@
 """
 Helper functions for managing test databases.
 """
+import os
+from contextlib import contextmanager
+
 import psycopg
 from psycopg import sql as pysql
 
@@ -17,6 +20,21 @@ from nominatim_db.tools.refresh import create_functions, load_address_levels_fro
 from nominatim_db.tools.exec_utils import run_osm2pgsql
 from nominatim_db.tokenizer import factory as tokenizer_factory
 from nominatim_db.utils.asyncio_utils import asyncio_run
+
+
+@contextmanager
+def db_setup_lock(dbname):
+    """ Make sure that only one process at a time sets up the given database.
+    """
+    with psycopg.connect(dbname='postgres') as conn:
+        conn.execute('SELECT pg_advisory_lock(hashtext(%s))', (dbname,))
+        yield
+
+
+def worker_db_name(name):
+    """ Make the database name unique for the current `pytest-xdist` worker.
+    """
+    return name + os.environ.get('PYTEST_XDIST_WORKER', '')
 
 
 class DBManager:

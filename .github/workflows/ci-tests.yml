@@ -132,7 +132,7 @@ jobs:
               working-directory: Nominatim
 
             - name: BDD tests
-              run: ../venv/bin/python -m pytest test/bdd --nominatim-purge
+              run: ../venv/bin/python -m pytest test/bdd --nominatim-purge -n auto
               working-directory: Nominatim
 
     tests-windows:

@@ -89,7 +89,7 @@ def update_from_osm_file(db_conn, def_config, osm2pgsql_options, opl_writer, doc
 
     asyncio_run(load_data(def_config.get_libpq_dsn(), 1))
 
-    cli.nominatim(['index'], def_config.environ)
+    cli.nominatim(['index', '--threads', '1'], def_config.environ)
     cli.nominatim(['refresh', '--functions'], def_config.environ)
 
     osm2pgsql_options['import_file'] = opl_writer(docstring.replace(r'//', r'/'))
@@ -100,7 +100,7 @@ def update_from_osm_file(db_conn, def_config, osm2pgsql_options, opl_writer, doc
 def do_index(def_config):
     """ Run Nominatim's indexing step.
     """
-    cli.nominatim(['index'], def_config.environ)
+    cli.nominatim(['index', '--threads', '1'], def_config.environ)
 
 
 @then(step_parse(r'(?P<table>\w+) contains(?P<exact> exactly)?'))

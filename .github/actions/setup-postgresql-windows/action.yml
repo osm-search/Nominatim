@@ -29,15 +29,8 @@ runs:
           run: |
             echo "PowerShell version: ${PSVersionTable.PSVersion}"
             $PG_VERSION = Split-Path $env:PGROOT -Leaf
-            $postgis_page = "https://download.osgeo.org/postgis/windows/pg$PG_VERSION"
-            echo "Detecting PostGIS version from $postgis_page for PostgreSQL $PG_VERSION"
-            $pgis_bundle = (Invoke-WebRequest -Uri $postgis_page -ErrorAction Stop).Links.Where({$_.href -match "^postgis.*zip$"}).href
-            if (!$pgis_bundle) {
-              Write-Error "Could not find latest PostGIS version in $postgis_page that would match  ^postgis.*zip$  pattern"
-              exit 1
-            }
-            $pgis_bundle = [IO.Path]::ChangeExtension($pgis_bundle, [NullString]::Value)
-            $pgis_bundle_url = "$postgis_page/$pgis_bundle.zip"
+            $pgis_bundle = "postgis-bundle-pg$PG_VERSION"
+            $pgis_bundle_url = "https://osm2pgsql.org/ci/winbuild/$pgis_bundle.zip"
             Add-Content $env:GITHUB_OUTPUT "postgis_file=$pgis_bundle"
             Add-Content $env:GITHUB_OUTPUT "postgis_bundle_url=$pgis_bundle_url"
 

@@ -83,7 +83,7 @@ class PlaceColumn:
 
     def _set_key_members(self, value):
         members = []
-        for member in value.split(','):
+        for member in value.split(',') if value else []:
             m = re.fullmatch(r'\s*([RWN])(\d+)(?::(\S+))?\s*', member)
             if not m:
                 raise ValueError(f'Illegal member {member}.')

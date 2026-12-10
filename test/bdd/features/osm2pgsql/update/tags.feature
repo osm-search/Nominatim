@@ -477,3 +477,34 @@ Feature: Tag evaluation
         Then place contains exactly
           | object | class    | type | categories        |
           | W5     | building | shed | osm.building.shed |
+
+
+    Scenario: Categories of a linked boundary are updated together with its linked place
+        Given the grid
+          | 10 |   | 11 |
+          |    | 1  |    |
+          | 13 |   | 12 |
+        When loading osm data
+          """
+          n1 Tplace=city,name=Foo
+          n10
+          n11
+          n12
+          n13
+          w10 Nn10,n11,n12,n13,n10
+          r10 Ttype=boundary,boundary=administrative,name=Foo,admin_level=8 Mw10@,n1@label
+          """
+        Then place contains
+          | object | categories                  |
+          | N1     | osm.place.city              |
+          | R10    | osm.boundary.administrative |
+
+        When updating osm data
+          """
+          n1 Tplace=city,name=Bar
+          r10 Ttype=boundary,boundary=administrative,place=city,name=Foo,admin_level=8 Mw10@,n1@label
+          """
+        And indexing
+        Then placex contains
+          | object | categories                                   |
+          | R10    | osm.boundary.administrative, osm.place.city |

@@ -15,6 +15,7 @@ import pytest
 from pytest_bdd import when, then, given
 from pytest_bdd.parsers import re as step_parse
 
+from utils.db import worker_db_name
 from utils.place_inserter import PlaceColumn
 from utils.checks import check_table_content
 
@@ -116,7 +117,7 @@ def row_clear(db_conn):
 
 @pytest.fixture
 def test_config_env(pytestconfig):
-    dbname = pytestconfig.getini('nominatim_test_db')
+    dbname = worker_db_name(pytestconfig.getini('nominatim_test_db'))
 
     config = Configuration(None).get_os_env()
     config['NOMINATIM_DATABASE_DSN'] = f"pgsql:dbname={dbname}"
@@ -235,7 +236,7 @@ def do_import(db_conn, def_config):
 
     tokenizer = tokenizer_factory.get_tokenizer_for_db(def_config)
     update_postcodes(def_config.get_libpq_dsn(), None, tokenizer)
-    cli.nominatim(['index', '-q'], def_config.environ)
+    cli.nominatim(['index', '-q', '--threads', '1'], def_config.environ)
 
     return _collect_place_ids(db_conn)
 
@@ -250,7 +251,7 @@ def do_update(db_conn, def_config, do_postcodes):
         cur.execute('SELECT flush_deleted_places()')
     db_conn.commit()
 
-    cli.nominatim(['index', '-q'], def_config.environ)
+    cli.nominatim(['index', '-q', '--threads', '1'], def_config.environ)
 
     if do_postcodes is not None:
         cli.nominatim(['refresh', '--postcodes'], def_config.environ)

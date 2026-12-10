@@ -8,6 +8,7 @@
 Fixtures for BDD test steps
 """
 import sys
+import os
 import json
 import re
 from pathlib import Path
@@ -31,7 +32,7 @@ from utils.api_result import APIResult
 from utils.checks import ResultAttr, COMPARATOR_TERMS
 from utils.geometry_alias import ALIASES
 from utils.grid import Grid
-from utils.db import DBManager
+from utils.db import DBManager, db_setup_lock, worker_db_name
 
 from nominatim_db.config import Configuration
 from nominatim_db.data.country_info import setup_country_config
@@ -86,7 +87,31 @@ def setup_country_info():
 
 
 @pytest.fixture(scope='session')
-def template_db(pytestconfig):
+def setup_shared_db(tmp_path_factory):
+    """ Return a function that runs the setup of a database shared by all
+        pytest-xdist workers exactly once.
+
+        The first worker that gets the lock runs the setup and leaves a
+        marker file in the temporary directory shared by all workers of
+        this test run. The other workers wait for the lock and then skip
+        the setup.
+    """
+    def _setup(dbname, func):
+        if 'PYTEST_XDIST_WORKER' not in os.environ:
+            func()
+            return
+
+        marker = tmp_path_factory.getbasetemp().parent / f'{dbname}.setup_done'
+        with db_setup_lock(dbname):
+            if not marker.exists():
+                func()
+                marker.touch()
+
+    return _setup
+
+
+@pytest.fixture(scope='session')
+def template_db(pytestconfig, setup_shared_db):
     """ Create a template database containing the extensions and base data
         needed by Nominatim. Using the template instead of doing the full
         setup can speed up the tests.
@@ -101,14 +126,14 @@ def template_db(pytestconfig):
     template_config = Configuration(
         None, environ={'NOMINATIM_DATABASE_DSN': f"pgsql:dbname={template_db}"})
 
-    dbm.setup_template_db(template_config)
+    setup_shared_db(template_db, lambda: dbm.setup_template_db(template_config))
 
     return template_db
 
 
 @pytest.fixture
 def def_config(pytestconfig):
-    dbname = pytestconfig.getini('nominatim_test_db')
+    dbname = worker_db_name(pytestconfig.getini('nominatim_test_db'))
 
     return Configuration(None,
                          environ={'NOMINATIM_DATABASE_DSN': f"pgsql:dbname={dbname}"})
@@ -120,7 +145,7 @@ def db(template_db, pytestconfig):
     """
     dbm = DBManager(purge=pytestconfig.option.NOMINATIM_PURGE)
 
-    dbname = pytestconfig.getini('nominatim_test_db')
+    dbname = worker_db_name(pytestconfig.getini('nominatim_test_db'))
 
     dbm.create_db_from_template(dbname, template_db)
 

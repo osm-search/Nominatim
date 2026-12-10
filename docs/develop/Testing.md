@@ -60,8 +60,9 @@ To run the functional tests, do
 
     pytest test/bdd
 
-The BDD tests do not support parallel execution yet. Do not use the `-n`
-option here.
+Like the unit tests, the BDD tests can be run in parallel with `pytest-xdist`:
+
+    pytest test/bdd -n auto
 
 You can run a single feature file using expression matching:
 
@@ -83,6 +84,13 @@ through configuration variables in your `pytest.ini`:
     for creating the temporary test databases. It contains some static setup
     which usually doesn't change between imports of OSM data
     (default: `test_template_nominatim`)
+
+When the tests are run in parallel, the databases are handled as follows:
+
+ * `nominatim_test_db` is created separately for each worker.
+   The ID of the xdist worker is appended to its name.
+ * `nominatim_api_test_db` is created only once and shared by all workers.
+ * `nominatim_template_db` is created only once and shared by all workers.
 
 To change other connection parameters for the PostgreSQL database, use
 the [libpq environment variables](https://www.postgresql.org/docs/current/libpq-envars.html).

@@ -99,15 +99,15 @@ jobs:
               with:
                   postgresql-version: ${{ matrix.postgresql }}
 
-            - uses: ./Nominatim/.github/actions/build-nominatim
-              with:
-                  dependencies: ${{ matrix.dependencies }}
-
             - name: Set up Python
               uses: actions/setup-python@v7
               with:
                   python-version: ${{ matrix.python }}
               if: matrix.python != 'builtin'
+
+            - uses: ./Nominatim/.github/actions/build-nominatim
+              with:
+                  dependencies: ${{ matrix.dependencies }}
 
             - name: Install test prerequisites (apt)
               run: |

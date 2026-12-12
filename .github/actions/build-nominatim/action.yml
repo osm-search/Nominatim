@@ -28,7 +28,7 @@ runs:
 
         - name: Setup virtual environment (for pip)
           run: |
-            virtualenv venv
+            virtualenv -p "$(command -v python3)" venv
             ./venv/bin/pip install -U pip
           shell: bash
           if: inputs.dependencies == 'pip'

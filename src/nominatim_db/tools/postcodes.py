@@ -8,7 +8,7 @@
 Functions for importing, updating and otherwise maintaining the table
 of artificial postcode centroids.
 """
-from typing import Optional, TextIO
+from typing import Optional, TextIO, Union
 from collections import defaultdict
 from pathlib import Path
 import csv
@@ -308,7 +308,7 @@ def _find_external_geometry_file(project_dir: Path, country: str) -> Optional[Pa
 
 
 def _insert_external_postcode_areas(conn: Connection, country_code: str,
-                                    pcs: list[dict[str, Optional[str | float]]],
+                                    pcs: list[dict[str, Optional[Union[str, float]]]],
                                     is_initial: bool) -> None:
     if not pcs:
         return
@@ -386,7 +386,7 @@ def _update_external_postcode_areas(conn: Connection, matcher: PostcodeFormatter
         if fname is None:
             continue
 
-        pcs: list[dict[str, Optional[str | float]]] = []
+        pcs: list[dict[str, Optional[Union[str, float]]]] = []
         with _open_external_file(fname) as jsonlfile:
             for i, line in enumerate(jsonlfile, start=1):
                 try:

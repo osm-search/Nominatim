@@ -2,12 +2,12 @@
 #
 # This file is part of Nominatim. (https://nominatim.org)
 #
-# Copyright (C) 2024 by the Nominatim developer community.
+# Copyright (C) 2026 by the Nominatim developer community.
 # For a full list of authors see the git log.
 """
 Parser for configuration for variants.
 """
-from typing import Any, Iterator, Tuple, List, Optional, Set, NamedTuple
+from typing import Any, Iterator, Optional, NamedTuple
 from collections import defaultdict
 import itertools
 import re
@@ -24,7 +24,7 @@ class ICUVariant(NamedTuple):
 
 
 def get_variant_config(in_rules: Any,
-                       normalizer: Any) -> Tuple[List[Tuple[str, List[str]]], str]:
+                       normalizer: Any) -> tuple[list[tuple[str, list[str]]], str]:
     """ Convert the variant definition from the configuration into
         replacement sets.
 
@@ -32,10 +32,10 @@ def get_variant_config(in_rules: Any,
         used in the replacements.
     """
     immediate = defaultdict(list)
-    chars: Set[str] = set()
+    chars: set[str] = set()
 
     if in_rules:
-        vset: Set[ICUVariant] = set()
+        vset: set[ICUVariant] = set()
         rules = flatten_config_list(in_rules, 'variants')
 
         vmaker = _VariantMaker(normalizer)
@@ -54,6 +54,12 @@ def get_variant_config(in_rules: Any,
             chars.update(variant.source)
 
     return list(immediate.items()), ''.join(chars)
+
+
+class _ParsedSrc(NamedTuple):
+    src: str
+    preflag: str
+    postflag: str
 
 
 class _VariantMaker:
@@ -80,15 +86,15 @@ class _VariantMaker:
         if parts[2] == '-':
             for src in src_terms:
                 if src:
-                    for froms, tos in _create_variants(*src, src[0], decompose):
+                    for froms, tos in _create_variants(src, src.src, decompose):
                         yield ICUVariant(froms, tos)
 
         for src, repl in itertools.product(src_terms, repl_terms):
             if src and repl:
-                for froms, tos in _create_variants(*src, repl, decompose):
+                for froms, tos in _create_variants(src, repl, decompose):
                     yield ICUVariant(froms, tos)
 
-    def _parse_variant_word(self, name: str) -> Optional[Tuple[str, str, str]]:
+    def _parse_variant_word(self, name: str) -> Optional[_ParsedSrc]:
         name = name.strip()
         match = re.fullmatch(r'([~^]?)([^~$^]*)([~$]?)', name)
         if match is None or (match.group(1) == '~' and match.group(3) == '~'):
@@ -97,7 +103,7 @@ class _VariantMaker:
         if not norm_name:
             return None
 
-        return norm_name, match.group(1), match.group(3)
+        return _ParsedSrc(norm_name, match.group(1), match.group(3))
 
 
 _FLAG_MATCH = {'^': '^ ',
@@ -105,12 +111,11 @@ _FLAG_MATCH = {'^': '^ ',
                '': ' '}
 
 
-def _create_variants(src: str, preflag: str, postflag: str,
-                     repl: str, decompose: bool) -> Iterator[Tuple[str, str]]:
-    if preflag == '~':
-        postfix = _FLAG_MATCH[postflag]
+def _create_variants(psrc: _ParsedSrc, repl: str, decompose: bool) -> Iterator[tuple[str, str]]:
+    if psrc.preflag == '~':
+        postfix = _FLAG_MATCH[psrc.postflag]
         # suffix decomposition
-        src = src + postfix
+        src = psrc.src + postfix
         repl = repl + postfix
 
         yield src, repl
@@ -119,10 +124,10 @@ def _create_variants(src: str, preflag: str, postflag: str,
         if decompose:
             yield src, ' ' + repl
             yield ' ' + src, repl
-    elif postflag == '~':
+    elif psrc.postflag == '~':
         # prefix decomposition
-        prefix = _FLAG_MATCH[preflag]
-        src = prefix + src
+        prefix = _FLAG_MATCH[psrc.preflag]
+        src = prefix + psrc.src
         repl = prefix + repl
 
         yield src, repl
@@ -132,7 +137,7 @@ def _create_variants(src: str, preflag: str, postflag: str,
             yield src, repl + ' '
             yield src + ' ', repl
     else:
-        prefix = _FLAG_MATCH[preflag]
-        postfix = _FLAG_MATCH[postflag]
+        prefix = _FLAG_MATCH[psrc.preflag]
+        postfix = _FLAG_MATCH[psrc.postflag]
 
-        yield prefix + src + postfix, prefix + repl + postfix
+        yield prefix + psrc.src + postfix, prefix + repl + postfix

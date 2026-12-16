@@ -34,6 +34,7 @@ nav:
         - 'Troubleshooting' : 'admin/Faq.md'
         - 'Installation on Ubuntu 22' : 'admin/Install-on-Ubuntu-22.md'
         - 'Installation on Ubuntu 24' : 'admin/Install-on-Ubuntu-24.md'
+        - 'Installation on Ubuntu 26' : 'admin/Install-on-Ubuntu-26.md'
     - 'Customization Guide':
         - 'Overview': 'customize/Overview.md'
         - 'Import Styles': 'customize/Import-Styles.md'

@@ -224,7 +224,7 @@ jobs:
 
         strategy:
             matrix:
-                name: [Ubuntu-22, Ubuntu-24]
+                name: [Ubuntu-22, Ubuntu-24, Ubuntu-26]
                 include:
                     - name: Ubuntu-22
                       image: "ubuntu:22.04"
@@ -233,6 +233,10 @@ jobs:
                     - name: Ubuntu-24
                       image: "ubuntu:24.04"
                       ubuntu: 24
+                      install_mode: install-apache
+                    - name: Ubuntu-26
+                      image: "ubuntu:26.04"
+                      ubuntu: 26
                       install_mode: install-apache
 
         container:

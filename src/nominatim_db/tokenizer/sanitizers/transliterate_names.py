@@ -5,10 +5,12 @@
 # Copyright (C) 2026 by the Nominatim developer community.
 # For a full list of authors see the git log.
 """
-This sanitizer adds a Latin transliteration as an additional name to
-names in Han script (Chinese characters). Only names without a suffix
-are transliterated. A name is left untouched when the place already has
-a name of the same kind in Latin script.
+This sanitizer adds a Latin transliteration as an additional name.
+The transliteration rules define which scripts are transliterated.
+By default, only Han script (Chinese characters) is transliterated.
+
+Only names without a suffix are transliterated. A name is left untouched
+when the place already has a name of the same kind in Latin script.
 
 Arguments:
     type: Define which type of names should be considered:

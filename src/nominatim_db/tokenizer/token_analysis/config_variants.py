@@ -24,15 +24,11 @@ class ICUVariant(NamedTuple):
 
 
 def get_variant_config(in_rules: Any,
-                       normalizer: Any) -> tuple[list[tuple[str, list[str]]], str]:
+                       normalizer: Any) -> list[tuple[str, list[str]]]:
     """ Convert the variant definition from the configuration into
-        replacement sets.
-
-        Returns a tuple containing the replacement set and the list of characters
-        used in the replacements.
+        replacement sets. Returns a tuple containing the replacement.
     """
     immediate = defaultdict(list)
-    chars: set[str] = set()
 
     if in_rules:
         vset: set[ICUVariant] = set()
@@ -51,9 +47,8 @@ def get_variant_config(in_rules: Any,
             else:
                 replstr = variant.replacement
             immediate[variant.source].append(replstr)
-            chars.update(variant.source)
 
-    return list(immediate.items()), ''.join(chars)
+    return list(immediate.items())
 
 
 class _ParsedSrc(NamedTuple):

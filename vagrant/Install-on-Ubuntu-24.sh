@@ -293,7 +293,7 @@ EOF_NGINX_CONF
 #
 
 if [ "x$NOSYSTEMD" == "xyes" ]; then  #DOCS:
-    sudo /usr/sbin/nginx &            #DOCS:
+    sudo /usr/sbin/nginx              #DOCS:
 else                                  #DOCS:
     sudo systemctl restart nginx
 fi                                    #DOCS:

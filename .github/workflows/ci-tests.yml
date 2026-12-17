@@ -237,7 +237,7 @@ jobs:
                     - name: Ubuntu-26
                       image: "ubuntu:26.04"
                       ubuntu: 26
-                      install_mode: install-apache
+                      install_mode: install-nginx
 
         container:
             image: ${{ matrix.image }}

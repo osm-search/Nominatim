@@ -50,34 +50,7 @@ Vagrant.configure("2") do |config|
     end
   end
 
-  config.vm.define "ubuntu22", primary: true do |sub|
-      sub.vm.box = "generic/ubuntu2204"
-      sub.vm.provision :shell do |s|
-        s.path = "vagrant/Install-on-Ubuntu-22.sh"
-        s.privileged = false
-        s.args = [checkout]
-      end
-  end
-
-  config.vm.define "ubuntu22-apache" do |sub|
-      sub.vm.box = "generic/ubuntu2204"
-      sub.vm.provision :shell do |s|
-        s.path = "vagrant/Install-on-Ubuntu-22.sh"
-        s.privileged = false
-        s.args = [checkout, "install-apache"]
-      end
-  end
-
-  config.vm.define "ubuntu22-nginx" do |sub|
-      sub.vm.box = "generic/ubuntu2204"
-      sub.vm.provision :shell do |s|
-        s.path = "vagrant/Install-on-Ubuntu-22.sh"
-        s.privileged = false
-        s.args = [checkout, "install-nginx"]
-      end
-  end
-
-  config.vm.define "ubuntu24" do |sub|
+  config.vm.define "ubuntu24", primary: true do |sub|
       sub.vm.box = "bento/ubuntu-24.04"
       if RUBY_PLATFORM.include?('darwin') && RUBY_PLATFORM.include?('arm64')
         # Apple M processor
@@ -103,6 +76,33 @@ Vagrant.configure("2") do |config|
       sub.vm.box = "bento/ubuntu-24.04"
       sub.vm.provision :shell do |s|
         s.path = "vagrant/Install-on-Ubuntu-24.sh"
+        s.privileged = false
+        s.args = [checkout, "install-nginx"]
+      end
+  end
+
+  config.vm.define "ubuntu26" do |sub|
+      sub.vm.box = "bento/ubuntu-26.04"
+      sub.vm.provision :shell do |s|
+        s.path = "vagrant/Install-on-Ubuntu-26.sh"
+        s.privileged = false
+        s.args = [checkout]
+      end
+  end
+
+  config.vm.define "ubuntu26-apache" do |sub|
+      sub.vm.box = "bento/ubuntu-26.04"
+      sub.vm.provision :shell do |s|
+        s.path = "vagrant/Install-on-Ubuntu-26.sh"
+        s.privileged = false
+        s.args = [checkout, "install-apache"]
+      end
+  end
+
+  config.vm.define "ubuntu26-nginx" do |sub|
+      sub.vm.box = "bento/ubuntu-26.04"
+      sub.vm.provision :shell do |s|
+        s.path = "vagrant/Install-on-Ubuntu-26.sh"
         s.privileged = false
         s.args = [checkout, "install-nginx"]
       end

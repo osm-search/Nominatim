@@ -35,6 +35,63 @@ Feature: Update parenting of objects
          | W1     | W3              | 3 |
          | N1     | W3              | 3 |
 
+    Scenario: Address is updated when POI inside building is moved away
+        Given the grid
+         | 1 |   | 2 |   |    |
+         |   | 9 |   |   |    |
+         | 4 |   | 3 |   |    |
+         | 11|   |   |   | 12 |
+         |   | 99|   |   |    |
+        And the places
+         | osm | class   | type        | name        | geometry |
+         | W1  | highway | residential | Garden Lane | 11,12    |
+        And the places
+         | osm | class    | type | housenr | street      | geometry    |
+         | W10 | building | yes  | 34      | Garden Lane | (1,2,3,4,1) |
+        And the places
+         | osm | class   | type       |
+         | N9  | amenity | restaurant |
+        When importing
+        Then placex contains
+         | object | housenumber |
+         | N9     | 34          |
+
+        Given the place updates
+         | osm | class   | type       | geometry |
+         | N9  | amenity | restaurant | 99       |
+        When updating
+        Then placex contains
+         | object | housenumber |
+         | N9     | -           |
+
+    Scenario: Address is updated when POI inside building is moved inside
+        Given the grid
+         | 1 |   | 2 |   |    |
+         |   | 9 |   |   |    |
+         | 4 |   | 3 |   |    |
+         | 11|   |   |   | 12 |
+         |   | 99|   |   |    |
+        And the places
+         | osm | class   | type        | name        | geometry |
+         | W1  | highway | residential | Garden Lane | 11,12    |
+        And the places
+         | osm | class    | type | housenr | street      | geometry    |
+         | W10 | building | yes  | 34      | Garden Lane | (1,2,3,4,1) |
+        And the places
+         | osm | class   | type       | geometry |
+         | N9  | amenity | restaurant | 99       |
+        When importing
+        Then placex contains
+         | object | housenumber |
+         | N9     | -           |
+
+        Given the place updates
+         | osm | class   | type       | geometry |
+         | N9  | amenity | restaurant | 9        |
+        When updating
+        Then placex contains
+         | object | housenumber |
+         | N9     | 34          |
 
     Scenario: Housenumber is reparented when street gets name matching addr:street
         Given the grid

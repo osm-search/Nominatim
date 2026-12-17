@@ -1299,10 +1299,12 @@ BEGIN
 
   {% if debug %}RAISE WARNING 'placex_delete:09 % %',OLD.osm_type,OLD.osm_id;{% endif %}
 
-  IF OLD.name is not null THEN
-    {% if 'search_name' in db.tables %}
-      DELETE from search_name WHERE place_id = OLD.place_id;
-    {% endif %}
+  {% if 'search_name' in db.tables %}
+  IF OLD.name is not null or OLD.address is not null THEN
+    DELETE from search_name WHERE place_id = OLD.place_id;
+  END IF;
+  {% endif %}
+  IF OLD.name is not null AND OLD.rank_address BETWEEN 2 AND 27 THEN
     b := deleteSearchName(OLD.partition, OLD.place_id);
   END IF;
 

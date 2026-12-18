@@ -486,3 +486,54 @@ def test_reverse_overlapping_areas_returns_smaller(apiobj, frontend, small_first
 
     api = frontend(apiobj, options=API_OPTIONS)
     assert api.reverse((10.0002, 10.0002)).place_id == 302
+
+
+def test_reverse_poi_inside_area_preferred(apiobj, frontend):
+    apiobj.add_placex(place_id=401, class_='amenity', type='parking',
+                      centroid=(10.0005, 10.0005),
+                      geometry='POLYGON((10 10, 10.001 10, 10.001 10.001, 10 10.001, 10 10))')
+    apiobj.add_placex(place_id=402, osm_type='N', class_='amenity', type='vending_machine',
+                      centroid=(10.0007, 10.0007))
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0002, 10.0002)).place_id == 402
+
+
+def test_reverse_poi_outside_area_not_preferred(apiobj, frontend):
+    apiobj.add_placex(place_id=401, class_='amenity', type='parking',
+                      centroid=(10.0005, 10.0005),
+                      geometry='POLYGON((10 10, 10.001 10, 10.001 10.001, 10 10.001, 10 10))')
+    apiobj.add_placex(place_id=402, osm_type='N', class_='amenity', type='vending_machine',
+                      centroid=(9.9998, 10.0002))
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0002, 10.0002)).place_id == 401
+
+
+def test_reverse_street_just_outside_base_distance(apiobj, frontend):
+    apiobj.add_placex(place_id=990, class_='highway', type='service',
+                      rank_search=27, rank_address=27,
+                      name={'name': 'My Street'},
+                      centroid=(10.0, 10.0),
+                      geometry='LINESTRING(9.995 10, 10.005 10)')
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0, 10.0065)).place_id == 990
+
+
+def test_reverse_housenumber_for_different_streets(apiobj, frontend):
+    for i, (y, hnr) in enumerate(((10.0, '1'), (20.0, '2'))):
+        apiobj.add_placex(place_id=990 + i, class_='highway', type='service',
+                          rank_search=27, rank_address=27,
+                          centroid=(10.0, y),
+                          geometry=f'LINESTRING(9.995 {y}, 10.005 {y})')
+        apiobj.add_placex(place_id=1990 + i, class_='place', type='house',
+                          parent_place_id=990 + i,
+                          rank_search=30, rank_address=30,
+                          housenumber=hnr,
+                          centroid=(10.0, y - 0.0005))
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0, 10.003)).place_id == 1990
+    assert api.reverse((10.0, 20.003)).place_id == 1991
+    assert api.reverse((10.0, 10.003)).place_id == 1990

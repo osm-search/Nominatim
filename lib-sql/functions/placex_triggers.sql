@@ -30,10 +30,13 @@ DECLARE
   result prepare_update_info;
   extra_names HSTORE;
   default_language VARCHAR(10);
+  centr geometry(Point, 4326);
 BEGIN
   IF not p.address ? '_inherited' THEN
     result.address := p.address;
   END IF;
+
+  centr := get_center_point(p.geometry);
 
   -- For POI nodes, check if the address should be derived from a surrounding
   -- building.
@@ -43,8 +46,8 @@ BEGIN
         -- planner of postgis 3.0.
         SELECT placex.address || hstore('_inherited', '') INTO result.address
           FROM placex
-         WHERE ST_Covers(geometry, p.centroid)
-               and geometry && p.centroid
+         WHERE ST_Covers(geometry, centr)
+               and geometry && centr
                and placex.address is not null
                and (placex.address ? 'housenumber' or placex.address ? 'street' or placex.address ? 'place')
                and rank_search = 30 AND ST_GeometryType(geometry) in ('ST_Polygon','ST_MultiPolygon')
@@ -70,8 +73,8 @@ BEGIN
   result.type := p.type;
   result.country_code := p.country_code;
   result.rank_address := p.rank_address;
-  result.centroid_x := ST_X(p.centroid);
-  result.centroid_y := ST_Y(p.centroid);
+  result.centroid_x := ST_X(centr);
+  result.centroid_y := ST_Y(centr);
 
   -- Names of linked places need to be merged in, so search for a linkable
   -- place already here.

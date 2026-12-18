@@ -32,7 +32,6 @@ nav:
         - 'Maintenance' : 'admin/Maintenance.md'
         - 'Migration from older Versions' : 'admin/Migration.md'
         - 'Troubleshooting' : 'admin/Faq.md'
-        - 'Installation on Ubuntu 22' : 'admin/Install-on-Ubuntu-22.md'
         - 'Installation on Ubuntu 24' : 'admin/Install-on-Ubuntu-24.md'
         - 'Installation on Ubuntu 26' : 'admin/Install-on-Ubuntu-26.md'
     - 'Customization Guide':

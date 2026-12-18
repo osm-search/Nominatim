@@ -6,7 +6,6 @@ the following operating systems:
 
   * [Ubuntu 26.04](Install-on-Ubuntu-26.md)
   * [Ubuntu 24.04](Install-on-Ubuntu-24.md)
-  * [Ubuntu 22.04](Install-on-Ubuntu-22.md)
 
 These OS-specific instructions can also be found in executable form
 in the `vagrant/` directory.

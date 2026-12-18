@@ -164,6 +164,25 @@ def spatialite_dwithin_column(element: Geometry_ColumnDWithin,
            compiler.process(dist, **kw))
 
 
+class Geometry_Knn_Distance(sa.sql.expression.FunctionElement[Any]):
+    type = sa.Float()
+    name = 'Geometry_Knn_Distance'
+    inherit_cache = True
+
+
+@compiles(Geometry_Knn_Distance)
+def default_knn_distance(element: Geometry_Knn_Distance,
+                         compiler: 'sa.Compiled', **kw: Any) -> str:
+    a, b = list(element.clauses)
+    return "(%s <-> %s)" % (compiler.process(a, **kw), compiler.process(b, **kw))
+
+
+@compiles(Geometry_Knn_Distance, 'sqlite')
+def spatialite_knn_distance(element: Geometry_Knn_Distance,
+                            compiler: 'sa.Compiled', **kw: Any) -> str:
+    return "ST_Distance(%s)" % compiler.process(element.clauses, **kw)
+
+
 class Geometry(types.UserDefinedType):  # type: ignore[type-arg]
     """ Simplified type decorator for PostGIS geometry. This type
         only supports geometries in 4326 projection.
@@ -254,6 +273,9 @@ class Geometry(types.UserDefinedType):  # type: ignore[type-arg]
 
         def distance_spheroid(self, other: SaColumn) -> SaColumn:
             return Geometry_DistanceSpheroid(self, other)
+
+        def knn_distance(self, other: SaColumn) -> SaColumn:
+            return Geometry_Knn_Distance(self, other)
 
 
 @compiles(Geometry, 'sqlite')

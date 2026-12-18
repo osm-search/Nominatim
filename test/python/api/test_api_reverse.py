@@ -454,3 +454,35 @@ def test_reverse_tiger_geometry(apiobj, frontend):
     output = api.reverse((11.0, 11.0), **params)
     assert json.loads(output.geometry['geojson']) \
         == {'coordinates': [11, 11.00001], 'type': 'Point'}
+
+
+def test_reverse_housenumber_on_distant_street(apiobj, frontend):
+    apiobj.add_placex(place_id=990, class_='highway', type='service',
+                      rank_search=27, rank_address=27,
+                      name={'name': 'My Street'},
+                      centroid=(10.0, 10.0),
+                      geometry='LINESTRING(9.995 10, 10.005 10)')
+    apiobj.add_placex(place_id=991, class_='place', type='house',
+                      parent_place_id=990,
+                      rank_search=30, rank_address=30,
+                      housenumber='23',
+                      centroid=(10.0, 9.9995))
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0, 10.003)).place_id == 991
+
+
+@pytest.mark.parametrize('small_first', [True, False])
+def test_reverse_overlapping_areas_returns_smaller(apiobj, frontend, small_first):
+    big = dict(place_id=301, class_='amenity', type='school',
+               centroid=(10.0005, 10.0005),
+               geometry='POLYGON((10 10, 10.001 10, 10.001 10.001, 10 10.001, 10 10))')
+    small = dict(place_id=302, class_='amenity', type='cafe',
+                 centroid=(10.0002, 10.0002),
+                 geometry='POLYGON((10.0001 10.0001, 10.0003 10.0001, 10.0003 10.0003,'
+                          ' 10.0001 10.0003, 10.0001 10.0001))')
+    for place in ((small, big) if small_first else (big, small)):
+        apiobj.add_placex(**place)
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0002, 10.0002)).place_id == 302

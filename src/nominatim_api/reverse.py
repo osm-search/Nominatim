@@ -157,19 +157,13 @@ class ReverseGeocoder:
             include.extend(('natural', 'water', 'waterway'))
         return table.c.class_.in_(tuple(include))
 
-    async def _find_closest_street_or_pois(self, distance: float,
-                                           fuzziness: float) -> list[SaRow]:
-        """ Look up the closest rank 26+ place in the database.
-            The function finds the object that is closest to the reverse
-            search point as well as all objects within 'fuzziness' distance
-            to that best result.
+    async def _find_closest_street_or_poi(self, distance: float) -> Optional[SaRow]:
+        """ Look up the closest rank 26+ place in the database, which
+            is closer than the given distance.
         """
         t = self.conn.t.placex
-
-        # PostgreSQL must not get the distance as a parameter because
-        # there is a danger it won't be able to properly estimate index use
-        # when used with prepared statements
-        diststr = sa.text(f"{distance + fuzziness}")
+        # must not be a bind parameter, it confuses the planner
+        diststr = sa.text(f"{distance}")
 
         sql: SaLambdaSelect = sa.lambda_stmt(
             lambda: _select_from_placex(t)
@@ -177,13 +171,15 @@ class ReverseGeocoder:
             .where(t.c.indexed_status == 0)
             .where(t.c.linked_place_id == None)
             .where(sa.or_(sa.not_(t.c.geometry.is_area()),
-                          t.c.centroid.ST_Distance(WKT_PARAM) < diststr)))
+                          t.c.centroid.ST_Distance(WKT_PARAM) < diststr))
+            .order_by(t.c.geometry.knn_distance(WKT_PARAM),
+                      sa.func.ST_Area(t.c.geometry))
+            .limit(2))
 
         if self.has_geometries():
             sql = self._add_geometry_columns(sql, t.c.geometry)
 
         restrict: List[Union[SaColumn, Callable[[], SaColumn]]] = []
-
         if self.layer_enabled(DataLayer.ADDRESS):
             max_rank = min(29, self.max_rank)
             restrict.append(lambda: no_index(t.c.rank_address).between(26, max_rank))
@@ -197,59 +193,39 @@ class ReverseGeocoder:
             restrict.append(sa.and_(no_index(t.c.rank_search).between(26, MAX_RANK_PARAM),
                                     no_index(t.c.rank_address) == 0,
                                     self._filter_by_layer(t)))
-
         if not restrict:
-            return []
+            return None
 
-        inner = sql.where(sa.or_(*restrict)) \
-                   .add_columns(t.c.geometry.label('_geometry')) \
-                   .subquery()
+        sql = sql.where(sa.or_(*restrict))
 
-        # Use a window function to get the closest results to the best result.
-        windowed = sa.select(inner,
-                             sa.func.first_value(inner.c.distance)
-                                    .over(order_by=inner.c.distance)
-                                    .label('_min_distance'),
-                             sa.func.first_value(
-                                        sa.case((inner.c.rank_search <= 27,
-                                                 inner.c._geometry.ST_ClosestPoint(WKT_PARAM)),
-                                                else_=None))
-                                    .over(order_by=inner.c.distance)
-                                    .label('_closest_point'),
-                             sa.func.first_value(sa.case((sa.or_(inner.c.rank_search <= 27,
-                                                                 inner.c.osm_type == 'N'), None),
-                                                         else_=inner.c._geometry))
-                                    .over(order_by=[inner.c.distance,
-                                                    sa.func.ST_Area(inner.c._geometry)])
-                                    .label('_best_geometry')) \
-                     .subquery()
-
-        outer = sa.select(*(c for c in windowed.c if not c.key.startswith('_')),
-                          sa.case((sa.or_(windowed.c._closest_point == None,
-                                          windowed.c.housenumber == None), None),
-                                  else_=windowed.c.centroid.ST_Distance(windowed.c._closest_point))
-                            .label('distance_from_best'),
-                          sa.case((sa.or_(windowed.c._best_geometry == None,
-                                          windowed.c.rank_search <= 27,
-                                          windowed.c.osm_type != 'N'), False),
-                                  else_=windowed.c.centroid.ST_CoveredBy(windowed.c._best_geometry))
-                            .label('best_inside')) \
-                  .where(windowed.c.distance < windowed.c._min_distance + fuzziness) \
-                  .order_by(windowed.c.distance)
-
-        return list(await self.conn.execute(outer, self.bind_params))
+        # inside an area: prefer a POI node right next to the point
+        prev = None
+        for row in await self.conn.execute(sql, self.bind_params):
+            if prev is None:
+                if row.rank_search <= 27 or row.osm_type == 'N' or row.distance > 0:
+                    return row
+                prev = row
+            elif row.rank_search > 27 and row.osm_type == 'N' and row.distance < 0.0001 \
+                    and (prev.housenumber is None or prev.housenumber == row.housenumber):
+                return row
+        return prev
 
     async def _find_housenumber_for_street(self, parent_place_id: int) -> Optional[SaRow]:
         t = self.conn.t.placex
+        s = self.conn.t.placex.alias('street')
+        pt = sa.select(s.c.geometry.ST_ClosestPoint(WKT_PARAM))\
+               .where(s.c.place_id == parent_place_id)\
+               .scalar_subquery()
+        diststr = sa.text('0.001')
 
         def _base_query() -> SaSelect:
             return _select_from_placex(t)\
-                .where(t.c.geometry.within_distance(WKT_PARAM, 0.001))\
+                .where(t.c.geometry.within_distance(pt, diststr))\
                 .where(t.c.parent_place_id == parent_place_id)\
                 .where(sa.func.IsAddressPoint(t))\
                 .where(t.c.indexed_status == 0)\
                 .where(t.c.linked_place_id == None)\
-                .order_by('distance')\
+                .order_by(t.c.geometry.knn_distance(pt))\
                 .limit(1)
 
         sql: SaLambdaSelect
@@ -259,6 +235,53 @@ class ReverseGeocoder:
             sql = sa.lambda_stmt(_base_query)
 
         return (await self.conn.execute(sql, self.bind_params)).one_or_none()
+
+    async def lookup_street_poi(self) -> Tuple[Optional[SaRow], RowFunc]:
+        """ Find a street or POI/address for the given WKT point.
+        """
+        log().section('Reverse lookup on street/address level')
+        row_func: RowFunc = nres.create_from_placex_row
+        distance = 0.006
+        parent_street = None
+
+        result = await self._find_closest_street_or_poi(distance)
+        log().var_dump('Closest result', result)
+
+        if result is not None:
+            if self.max_rank > 27 \
+                    and self.layer_enabled(DataLayer.ADDRESS) \
+                    and result.rank_address <= 27:
+                parent_street = result.place_id
+                distance = 0.001
+                log().comment('Find housenumber for street')
+                row = await self._find_housenumber_for_street(parent_street)
+                log().var_dump('Housenumber to closest result', row)
+
+                if row is not None:
+                    result = row
+                    distance = row.distance
+                elif result.country_code == 'us':
+                    log().comment('Find TIGER housenumber for street')
+                    row = await self._find_tiger_number_for_street(parent_street)
+                    log().var_dump('Result (street Tiger housenumber)', row)
+                    if row is not None:
+                        row_func = cast(RowFunc,
+                                        functools.partial(nres.create_from_tiger_row,
+                                                          osm_type=result.osm_type,
+                                                          osm_id=result.osm_id))
+                        result = row
+            else:
+                distance = result.distance
+
+        # no point looking for interpolations when already inside a building
+        if self.max_rank > 27 and self.layer_enabled(DataLayer.ADDRESS) and distance > 0:
+            log().comment('Find interpolation for street')
+            row = await self._find_interpolation_for_street(parent_street, distance)
+            log().var_dump('Result (street interpolation)', row)
+            if row is not None:
+                return row, nres.create_from_osmline_row
+
+        return result, row_func
 
     async def _find_interpolation_for_street(self, parent_place_id: Optional[int],
                                              distance: float) -> Optional[SaRow]:
@@ -318,75 +341,6 @@ class ReverseGeocoder:
             sql = sa.lambda_stmt(_base_query)
 
         return (await self.conn.execute(sql, self.bind_params)).one_or_none()
-
-    async def lookup_street_poi(self) -> Tuple[Optional[SaRow], RowFunc]:
-        """ Find a street or POI/address for the given WKT point.
-        """
-        log().section('Reverse lookup on street/address level')
-        row_func: RowFunc = nres.create_from_placex_row
-        distance = 0.006
-
-        result = None
-        hnr_distance = None
-        parent_street = None
-        for row in await self._find_closest_street_or_pois(distance, 0.001):
-            if result is None:
-                log().var_dump('Closest result', row)
-                result = row
-                if self.max_rank > 27 \
-                        and self.layer_enabled(DataLayer.ADDRESS) \
-                        and result.rank_address <= 27:
-                    parent_street = result.place_id
-                    distance = 0.001
-                else:
-                    distance = row.distance
-            # If the closest result was a street but an address was requested,
-            # see if we can refine the result with a housenumber closeby.
-            elif parent_street is not None \
-                    and row.distance_from_best is not None \
-                    and row.distance_from_best < 0.001 \
-                    and (hnr_distance is None or hnr_distance > row.distance_from_best) \
-                    and row.parent_place_id == parent_street:
-                log().var_dump('Housenumber to closest result', row)
-                result = row
-                hnr_distance = row.distance_from_best
-                distance = row.distance
-            # If the closest object is inside an area, then check if there is
-            # a POI nearby and return that with preference.
-            elif result.osm_type != 'N' and result.rank_search > 27 \
-                    and result.distance == 0 \
-                    and row.best_inside \
-                    and (result.housenumber is None or result.housenumber == row.housenumber):
-                log().var_dump('POI near closest result area', row)
-                result = row
-                break  # it can't get better than that, everything else is farther away
-
-        # For the US also check the TIGER data, when no housenumber/POI was found.
-        if result is not None and parent_street is not None \
-                and result.country_code == 'us' and result.place_id == parent_street:
-            log().comment('Find TIGER housenumber for street')
-            addr_row = await self._find_tiger_number_for_street(parent_street)
-            log().var_dump('Result (street Tiger housenumber)', addr_row)
-
-            if addr_row is not None:
-                row_func = cast(RowFunc,
-                                functools.partial(nres.create_from_tiger_row,
-                                                  osm_type=result.osm_type,
-                                                  osm_id=result.osm_id))
-                result = addr_row
-
-        # Check for an interpolation that is either closer than our result
-        # or belongs to a close street found.
-        # No point in doing this when the result is already inside a building,
-        # i.e. when the distance is already 0.
-        if self.max_rank > 27 and self.layer_enabled(DataLayer.ADDRESS) and distance > 0:
-            log().comment('Find interpolation for street')
-            addr_row = await self._find_interpolation_for_street(parent_street, distance)
-            log().var_dump('Result (street interpolation)', addr_row)
-            if addr_row is not None:
-                return addr_row, nres.create_from_osmline_row
-
-        return result, row_func
 
     async def _lookup_area_address(self) -> Optional[SaRow]:
         """ Lookup large addressable areas for the given WKT point.

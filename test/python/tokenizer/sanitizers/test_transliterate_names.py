@@ -84,6 +84,11 @@ def test_non_han_script(run_names):
     assert run_names({'name': '서울특별시청'}, country='kr') == {('name', None, '서울특별시청')}
 
 
+def test_han_followed_by_other_script(run_names):
+    assert run_names({'name': '東京タワー'}) == \
+        {('name', None, '東京タワー'), ('name', 'Latn', 'dōng jīng タワー')}
+
+
 def test_multiple_kinds(run_names):
     names = {'name': '広島', 'name:ja': '広島', 'alt_name': '広島市'}
     assert run_names(names) == \

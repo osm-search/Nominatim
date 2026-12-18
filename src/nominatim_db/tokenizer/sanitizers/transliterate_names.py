@@ -52,7 +52,7 @@ Arguments:
             (default: icu)
 
     transliteration: ICU transliteration rules used to create the Latin
-                     name. (default: ':: [:Han:]; :: Latin ();')
+                     name. (default: "[:Han:] { } [:alnum:] > ' '; :: [:Han:] Latin ();")
 
     suffix: Suffix to set on the newly created name. (default: 'Latn')
 """
@@ -64,7 +64,7 @@ from .base import ProcessInfo, SanitizerFunc
 from .config import SanitizerConfig
 from ._derived_name_sanitizer import _make_rank_set
 
-DEFAULT_TRANSLITERATION = ':: [:Han:]; :: Latin ();'
+DEFAULT_TRANSLITERATION = "[:Han:] { } [:alnum:] > ' '; :: [:Han:] Latin ();"
 
 LATIN_CHARACTERS = UnicodeSet('[:Latin:]')
 

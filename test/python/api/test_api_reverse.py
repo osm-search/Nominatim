@@ -454,3 +454,86 @@ def test_reverse_tiger_geometry(apiobj, frontend):
     output = api.reverse((11.0, 11.0), **params)
     assert json.loads(output.geometry['geojson']) \
         == {'coordinates': [11, 11.00001], 'type': 'Point'}
+
+
+def test_reverse_housenumber_on_distant_street(apiobj, frontend):
+    apiobj.add_placex(place_id=990, class_='highway', type='service',
+                      rank_search=27, rank_address=27,
+                      name={'name': 'My Street'},
+                      centroid=(10.0, 10.0),
+                      geometry='LINESTRING(9.995 10, 10.005 10)')
+    apiobj.add_placex(place_id=991, class_='place', type='house',
+                      parent_place_id=990,
+                      rank_search=30, rank_address=30,
+                      housenumber='23',
+                      centroid=(10.0, 9.9995))
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0, 10.003)).place_id == 991
+
+
+@pytest.mark.parametrize('small_first', [True, False])
+def test_reverse_overlapping_areas_returns_smaller(apiobj, frontend, small_first):
+    big = dict(place_id=301, class_='amenity', type='school',
+               centroid=(10.0005, 10.0005),
+               geometry='POLYGON((10 10, 10.001 10, 10.001 10.001, 10 10.001, 10 10))')
+    small = dict(place_id=302, class_='amenity', type='cafe',
+                 centroid=(10.0002, 10.0002),
+                 geometry='POLYGON((10.0001 10.0001, 10.0003 10.0001, 10.0003 10.0003,'
+                          ' 10.0001 10.0003, 10.0001 10.0001))')
+    for place in ((small, big) if small_first else (big, small)):
+        apiobj.add_placex(**place)
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0002, 10.0002)).place_id == 302
+
+
+def test_reverse_poi_inside_area_preferred(apiobj, frontend):
+    apiobj.add_placex(place_id=401, class_='amenity', type='parking',
+                      centroid=(10.0005, 10.0005),
+                      geometry='POLYGON((10 10, 10.001 10, 10.001 10.001, 10 10.001, 10 10))')
+    apiobj.add_placex(place_id=402, osm_type='N', class_='amenity', type='vending_machine',
+                      centroid=(10.0007, 10.0007))
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0002, 10.0002)).place_id == 402
+
+
+def test_reverse_poi_outside_area_not_preferred(apiobj, frontend):
+    apiobj.add_placex(place_id=401, class_='amenity', type='parking',
+                      centroid=(10.0005, 10.0005),
+                      geometry='POLYGON((10 10, 10.001 10, 10.001 10.001, 10 10.001, 10 10))')
+    apiobj.add_placex(place_id=402, osm_type='N', class_='amenity', type='vending_machine',
+                      centroid=(9.9998, 10.0002))
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0002, 10.0002)).place_id == 401
+
+
+def test_reverse_street_just_outside_base_distance(apiobj, frontend):
+    apiobj.add_placex(place_id=990, class_='highway', type='service',
+                      rank_search=27, rank_address=27,
+                      name={'name': 'My Street'},
+                      centroid=(10.0, 10.0),
+                      geometry='LINESTRING(9.995 10, 10.005 10)')
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0, 10.0065)).place_id == 990
+
+
+def test_reverse_housenumber_for_different_streets(apiobj, frontend):
+    for i, (y, hnr) in enumerate(((10.0, '1'), (20.0, '2'))):
+        apiobj.add_placex(place_id=990 + i, class_='highway', type='service',
+                          rank_search=27, rank_address=27,
+                          centroid=(10.0, y),
+                          geometry=f'LINESTRING(9.995 {y}, 10.005 {y})')
+        apiobj.add_placex(place_id=1990 + i, class_='place', type='house',
+                          parent_place_id=990 + i,
+                          rank_search=30, rank_address=30,
+                          housenumber=hnr,
+                          centroid=(10.0, y - 0.0005))
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0, 10.003)).place_id == 1990
+    assert api.reverse((10.0, 20.003)).place_id == 1991
+    assert api.reverse((10.0, 10.003)).place_id == 1990

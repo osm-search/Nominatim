@@ -162,7 +162,7 @@ class ReverseGeocoder:
             on street level for the requested layers, or None when no
             such places can be returned.
         """
-        restrict: List[Union[SaColumn, Callable[[], SaColumn]]] = []
+        restrict: list[Union[SaColumn, Callable[[], SaColumn]]] = []
         if self.layer_enabled(DataLayer.ADDRESS):
             max_rank = min(29, self.max_rank)
             restrict.append(lambda: no_index(t.c.rank_address).between(26, max_rank))
@@ -267,7 +267,7 @@ class ReverseGeocoder:
                 .where(sa.func.IsAddressPoint(t))\
                 .where(t.c.indexed_status == 0)\
                 .where(t.c.linked_place_id == None)\
-                .order_by(t.c.centroid.ST_Distance(pt))\
+                .order_by(t.c.geometry.knn_distance(pt))\
                 .limit(1)
 
         sql: SaLambdaSelect
@@ -278,7 +278,7 @@ class ReverseGeocoder:
 
         return (await self.conn.execute(sql, self.bind_params)).one_or_none()
 
-    async def lookup_street_poi(self) -> Tuple[Optional[SaRow], RowFunc]:
+    async def lookup_street_poi(self) -> tuple[Optional[SaRow], RowFunc]:
         """ Find a street or POI/address for the given WKT point.
         """
         log().section('Reverse lookup on street/address level')

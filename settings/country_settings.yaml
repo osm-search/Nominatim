@@ -1561,6 +1561,7 @@ sg:
     names: !include country-names/sg.yaml
     postcode:
       pattern: "dddddd"
+      extent: 50
 
 
 # Saint Helena, Ascension and Tristan da Cunha (Saint Helena, Ascension and Tristan da Cunha)

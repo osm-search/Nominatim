@@ -224,6 +224,7 @@ class TestCountryWithWhitelist:
 
     @pytest.fixture(autouse=True)
     def setup_country(self, def_config):
+        setup_country_config(def_config)
         self.config = def_config
 
     def run_sanitizer_on(self, mode,  country, **kwargs):

@@ -87,7 +87,7 @@ def test_connection_server_version_tuple(db):
     assert ver[0] > 8
 
 
-def test_connection_postgis_version_tuple(db, temp_db_with_extensions):
+def test_connection_postgis_version_tuple(db, temp_db):
     ver = nc.postgis_version_tuple(db)
 
     assert isinstance(ver, tuple)

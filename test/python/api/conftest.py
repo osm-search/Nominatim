@@ -175,7 +175,7 @@ class APITester:
 
 
 @pytest.fixture
-def apiobj(temp_db_with_extensions, temp_db_conn, monkeypatch):
+def apiobj(temp_db, temp_db_conn, monkeypatch):
     """ Create an asynchronous SQLAlchemy engine for the test DB.
     """
     monkeypatch.setenv('NOMINATIM_USE_US_TIGER_DATA', 'yes')

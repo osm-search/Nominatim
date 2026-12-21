@@ -44,13 +44,49 @@ def _with_srid(geom, default=None):
     return f"SRID=4326;{geom}"
 
 
+@pytest.fixture(scope='session')
+def temp_db_template(tmp_path_factory):
+    """ Create a template database with all required extensions.
+    """
+    name = 'test_nominatim_python_unittest_template'
+
+    def _create(conn):
+        conn.execute(pysql.SQL('DROP DATABASE IF EXISTS') + pysql.Identifier(name))
+        conn.execute(pysql.SQL('CREATE DATABASE') + pysql.Identifier(name))
+        with psycopg.connect(dbname=name) as template_conn:
+            template_conn.execute('CREATE EXTENSION hstore')
+            template_conn.execute('CREATE EXTENSION postgis')
+            template_conn.execute('CREATE EXTENSION ltree')
+
+    with psycopg.connect(dbname='postgres', autocommit=True) as conn:
+        if 'PYTEST_XDIST_WORKER' not in os.environ:
+            _create(conn)
+        else:
+            marker = tmp_path_factory.getbasetemp().parent / f'{name}.setup_done'
+            conn.execute('SELECT pg_advisory_lock(hashtext(%s))', (name,))
+            if not marker.exists():
+                _create(conn)
+                marker.touch()
+
+    return name
+
+
+def pytest_sessionfinish(session):
+    """ Remove the template database. With pytest-xdist, this must only
+        be done by the controller, which has no `workerinput`.
+    """
+    if not hasattr(session.config, 'workerinput'):
+        with psycopg.connect(dbname='postgres', autocommit=True) as conn:
+            conn.execute('DROP DATABASE IF EXISTS test_nominatim_python_unittest_template')
+
+
 @pytest.fixture
 def src_dir():
     return SRC_DIR
 
 
 @pytest.fixture
-def temp_db(monkeypatch):
+def temp_db(monkeypatch, temp_db_template):
     """ Create an empty database for the test. The database name is also
         exported into NOMINATIM_DATABASE_DSN.
     """
@@ -59,13 +95,10 @@ def temp_db(monkeypatch):
     with psycopg.connect(dbname='postgres', autocommit=True) as conn:
         with conn.cursor() as cur:
             cur.execute(pysql.SQL('DROP DATABASE IF EXISTS') + pysql.Identifier(name))
-            cur.execute(pysql.SQL('CREATE DATABASE') + pysql.Identifier(name))
+            cur.execute(pysql.SQL('CREATE DATABASE {} TEMPLATE {}')
+                        .format(pysql.Identifier(name), pysql.Identifier(temp_db_template)))
 
     monkeypatch.setenv('NOMINATIM_DATABASE_DSN', 'dbname=' + name)
-
-    with psycopg.connect(dbname=name) as conn:
-        with conn.cursor() as cur:
-            cur.execute('CREATE EXTENSION hstore')
 
     yield name
 
@@ -77,16 +110,6 @@ def temp_db(monkeypatch):
 @pytest.fixture
 def dsn(temp_db):
     return 'dbname=' + temp_db
-
-
-@pytest.fixture
-def temp_db_with_extensions(temp_db):
-    with psycopg.connect(dbname=temp_db) as conn:
-        with conn.cursor() as cur:
-            cur.execute('CREATE EXTENSION postgis')
-            cur.execute('CREATE EXTENSION ltree')
-
-    return temp_db
 
 
 @pytest.fixture
@@ -191,7 +214,7 @@ def status_table(load_sql):
 
 
 @pytest.fixture
-def place_table(temp_db_with_extensions, table_factory):
+def place_table(temp_db, table_factory):
     """ Create an empty version of the place table.
     """
     table_factory('place',
@@ -228,7 +251,7 @@ def place_row(place_table, temp_db_cursor):
 
 
 @pytest.fixture
-def place_postcode_table(temp_db_with_extensions, table_factory):
+def place_postcode_table(temp_db, table_factory):
     """ Create an empty version of the place_postcode table.
     """
     table_factory('place_postcode',
@@ -259,7 +282,7 @@ def place_postcode_row(place_postcode_table, temp_db_cursor):
 
 
 @pytest.fixture
-def place_interpolation_table(temp_db_with_extensions, table_factory):
+def place_interpolation_table(temp_db, table_factory):
     """ Create an empty version of the place_interpolation table.
     """
     table_factory('place_interpolation',
@@ -288,7 +311,7 @@ def place_interpolation_row(place_interpolation_table, temp_db_cursor):
 
 
 @pytest.fixture
-def placex_table(temp_db_with_extensions, temp_db_conn, load_sql, place_table):
+def placex_table(temp_db, temp_db_conn, load_sql, place_table):
     """ Create an empty version of the placex table.
     """
     load_sql('tables/placex.sql')
@@ -323,7 +346,7 @@ def placex_row(placex_table, temp_db_cursor):
 
 
 @pytest.fixture
-def osmline_table(temp_db_with_extensions, load_sql):
+def osmline_table(temp_db, load_sql):
     load_sql('tables/interpolation.sql')
 
 
@@ -345,7 +368,7 @@ def osmline_row(osmline_table, temp_db_cursor):
 
 
 @pytest.fixture
-def postcode_table(temp_db_with_extensions, load_sql):
+def postcode_table(temp_db, load_sql):
     load_sql('tables/postcodes.sql')
 
 
@@ -366,7 +389,7 @@ def postcode_row(postcode_table, temp_db_cursor):
 
 
 @pytest.fixture
-def sql_preprocessor_cfg(tmp_path, table_factory, temp_db_with_extensions, country_row):
+def sql_preprocessor_cfg(tmp_path, table_factory, temp_db, country_row):
     for part in range(3):
         country_row(partition=part)
 

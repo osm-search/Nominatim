@@ -118,7 +118,7 @@ Feature: Creation of search terms
         Then placex contains
          | object | parent_place_id |
          | N1     | R1              |
-        When geocoding "23 Rose Street"
+        When geocoding "23 Rose Street, Strange Town"
         Then all results contain
          | object | display_name |
          | W1     | Rose Street, Strange Town |

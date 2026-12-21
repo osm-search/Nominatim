@@ -12,7 +12,7 @@ from typing import cast, List, AsyncIterator
 import sqlalchemy as sa
 
 from . import base
-from ...typing import SaBind, SaExpression, SaColumn, SaFromClause, SaScalarSelect
+from ...typing import SaBind, SaExpression, SaColumn, SaFromClause, SaScalarSelect, SaSelect
 from ...types import SearchDetails, Bbox
 from ...sql.sqlalchemy_types import Geometry
 from ...connection import SearchConnection
@@ -65,6 +65,22 @@ def _make_interpolation_subquery(table: SaFromClause, inner: SaFromClause,
         sql = sql.where(table.c.parent_place_id.not_in(sa.bindparam('excluded')))
 
     return sql.scalar_subquery()
+
+
+def _make_interpolation_check_query(table: SaFromClause, src_table: SaFromClause,
+                                    numerals: List[int], us_only: bool) -> SaSelect:
+    sql = sa.select(sa.text('true')).where(table.c.parent_place_id == src_table.c.place_id)
+
+    if len(numerals) == 1:
+        sql = sql.where(sa.between(numerals[0], table.c.startnumber, table.c.endnumber))
+    else:
+        sql = sql.where(sa.or_(*(sa.between(n, table.c.startnumber, table.c.endnumber)
+                                 for n in numerals)))
+
+    if us_only:
+        sql = sql.where(src_table.c.country_code == 'us')
+
+    return sql
 
 
 async def _get_placex_housenumbers(conn: SearchConnection,
@@ -166,16 +182,6 @@ class AddressSearch(base.AbstractSearch):
         if self.countries:
             sql = sql.where(t.c.country_code.in_(self.countries.values))
 
-        if self.postcodes:
-            if self.expected_count > 10000:
-                tpc = conn.t.postcode
-                sql = sql.where(sa.select(tpc.c.postcode)
-                                  .where(tpc.c.postcode.in_(self.postcodes.values))
-                                  .where(tpc.c.country_code == t.c.country_code)
-                                  .where(t.c.centroid.intersects(tpc.c.geometry,
-                                                                 use_index=False))
-                                  .exists())
-
         if details.viewbox is not None:
             if details.bounded_viewbox:
                 sql = sql.where(t.c.centroid
@@ -197,9 +203,36 @@ class AddressSearch(base.AbstractSearch):
             # be in the name. No search for named POIs with the given house number.
             sql = sql.where(t.c.address_rank.between(16, 27))
 
-        inner = sql.limit(10000).order_by(sa.desc(sa.text('importance'))).subquery()
+        ht = conn.t.placex.alias('hnr_check')
+        hsql = sa.select(sa.text('true'))\
+                 .where(ht.c.parent_place_id == t.c.place_id)\
+                 .where(sa.func.RegexpWord('|'.join(self.housenumbers.values), ht.c.housenumber))
 
-        sql = sa.select(inner.c.place_id, inner.c.penalty)
+        numerals = [int(n) for n in self.housenumbers.values
+                    if n.isdecimal() and len(n) < 8]
+        if numerals:
+            hexists = hsql.union_all(
+                _make_interpolation_check_query(
+                    conn.t.osmline.alias('osmline_check'), t, numerals, False),
+                _make_interpolation_check_query(
+                    conn.t.tiger.alias('tiger_check'), t, numerals, True)
+            ).exists()
+        else:
+            hexists = hsql.exists()
+
+        if not self.has_address_terms and not self.postcodes:
+            sql = sql.where(hexists)
+        else:
+            order_sql: SaColumn = sa.cast(hexists, sa.Integer)
+            if self.postcodes:
+                pt = conn.t.placex.alias('postcode_check')
+                order_sql += sa.cast(sa.select(sa.text('true'))
+                                       .where(pt.c.place_id == t.c.place_id)
+                                       .where(pt.c.postcode.in_(self.postcodes.values))
+                                       .exists(), sa.Integer)
+            sql = sql.order_by(sa.desc(order_sql), sa.desc(sa.text('importance')))
+
+        sql = sql.limit(50)
 
         return sql.cte('searches')
 

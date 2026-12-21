@@ -292,8 +292,8 @@ Feature: Searching of house numbers
          | osm | class    | type | housenr | addr+interpolation | geometry |
          | N1  | building | yes  | 1-5     | odd                | 9        |
         And the places
-         | osm | class   | type | name      | geometry |
-         | W10 | highway | path | Rue Paris | 1,2,3    |
+         | osm | class   | type | name      | addr+city  | geometry |
+         | W10 | highway | path | Rue Paris | Vieuxville |1,2,3    |
         When importing
         When geocoding "Rue Paris 1"
         Then the result set contains
@@ -303,11 +303,11 @@ Feature: Searching of house numbers
         Then the result set contains
          | object | address+house_number |
          | N1     | 1-5 |
-        When geocoding "Rue Paris 5"
+        When geocoding "Rue Paris 5, Vieuxville"
         Then the result set contains
          | object | address+house_number |
          | N1     | 1-5 |
-        When geocoding "Rue Paris 2"
+        When geocoding "Rue Paris 2, Vieuxville"
         Then the result set contains
          | object |
          | W10  |
@@ -317,14 +317,14 @@ Feature: Searching of house numbers
          | osm | class    | type | housenr | addr+interpolation | geometry |
          | N1  | building | yes  | 1-5     | bad                | 9        |
         And the places
-         | osm | class   | type | name      | geometry |
-         | W10 | highway | path | Rue Paris | 1,2,3    |
+         | osm | class   | type | name      | addr+city  | geometry |
+         | W10 | highway | path | Rue Paris | Vieuxville | 1,2,3    |
         When importing
-        When geocoding "Rue Paris 1-5"
+        When geocoding "Rue Paris 1-5, Vieuxville"
         Then the result set contains
          | object | address+house_number |
          | N1     | 1-5 |
-        When geocoding "Rue Paris 3"
+        When geocoding "Rue Paris 3, Vieuxville"
         Then the result set contains
          | object |
          | W10    |
@@ -335,14 +335,14 @@ Feature: Searching of house numbers
          | osm | class    | type | housenr | addr+interpolation | geometry |
          | N1  | building | yes  | 1-100   | all                | 9        |
         And the places
-         | osm | class   | type | name      | geometry |
-         | W10 | highway | path | Rue Paris | 1,2,3    |
+         | osm | class   | type | name      | addr+city  | geometry |
+         | W10 | highway | path | Rue Paris | Vieuxville | 1,2,3    |
         When importing
-        When geocoding "Rue Paris 1-100"
+        When geocoding "Rue Paris 1-100, Vieuxville"
         Then the result set contains
          | object | address+house_number |
          | N1     | 1-100 |
-        When geocoding "Rue Paris 3"
+        When geocoding "Rue Paris 3, Vieuxville"
         Then the result set contains
          | object |
          | W10    |

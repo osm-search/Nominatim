@@ -1,7 +1,7 @@
 Feature: Updating of search terms
     Tests that the search_name table is updated correctly
 
-    @4265
+    #4265
     Scenario: Search name gets deleted when a housenumber with custom address is deleted
         Given the 0.0001 grid
             | 10 |   | 11 |

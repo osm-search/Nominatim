@@ -80,16 +80,16 @@ class TestStreetWithHousenumber:
                                search_rank=26, address_rank=26,
                                country_code='pt')
 
-    @pytest.mark.parametrize('hnr,res', [('20', [91, 1]), ('20 a', [1]),
-                                         ('21', [2]), ('22', [2, 92]),
-                                         ('24', [93]), ('25', [])])
+    @pytest.mark.parametrize('hnr,res', [('20', [91, 1, 1000, 2000]), ('20 a', [1, 1000]),
+                                         ('21', [2, 1000]), ('22', [2, 92, 1000, 2000]),
+                                         ('24', [93, 2000]), ('25', [])])
     def test_lookup_by_single_housenumber(self, apiobj, frontend, hnr, res):
         lookup = FieldLookup('name_vector', [1, 2], LookupAll)
         ranking = FieldRanking('name_vector', 0.3, [RankedTokens(0.0, [10])])
 
         results = run_search(apiobj, frontend, 0.1, [lookup], [ranking], hnrs=[hnr])
 
-        assert [r.place_id for r in results] == res + [1000, 2000]
+        assert [r.place_id for r in results] == res
 
     @pytest.mark.parametrize('cc,res', [('es', [2, 1000]), ('pt', [92, 2000])])
     def test_lookup_with_country_restriction(self, apiobj, frontend, cc, res):

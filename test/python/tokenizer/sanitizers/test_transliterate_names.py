@@ -49,6 +49,14 @@ def test_method_icu(run_names):
         {('name', None, '広島'), ('name', 'Latn', 'guǎng dǎo')}
 
 
+def test_method_pykakasi(run_names):
+    pytest.importorskip('pykakasi')
+
+    assert run_names({'name': '広島平和記念資料館'}, method='pykakasi') == \
+        {('name', None, '広島平和記念資料館'),
+         ('name', 'Latn', 'hiroshima heiwa kinen shiryoukan')}
+
+
 def test_default_settings(run_names):
     assert run_names({'name': '広島平和記念資料館'}) == \
         {('name', None, '広島平和記念資料館'),

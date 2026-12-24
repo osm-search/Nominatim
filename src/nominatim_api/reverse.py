@@ -347,7 +347,7 @@ class ReverseGeocoder:
                         _locate_interpolation(t))\
                 .where(t.c.linegeo.within_distance(WKT_PARAM, distance))\
                 .where(t.c.startnumber != None)\
-                .order_by('distance')\
+                .order_by(t.c.linegeo.knn_distance(WKT_PARAM))\
                 .limit(1)
 
         if parent_place_id is not None:

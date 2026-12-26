@@ -23,7 +23,7 @@ def test_refresh_import_secondary_importance_non_existing(dsn):
 
 
 def test_refresh_import_secondary_importance_testdb(dsn, src_dir, temp_db_conn, temp_db_cursor):
-    temp_db_cursor.execute('CREATE EXTENSION postgis')
+    temp_db_cursor.execute('CREATE EXTENSION IF NOT EXISTS postgis')
     temp_db_cursor.execute('CREATE EXTENSION postgis_raster')
     assert refresh.import_secondary_importance(dsn, src_dir / 'test' / 'testdb') == 0
 

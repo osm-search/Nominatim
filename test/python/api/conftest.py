@@ -11,6 +11,8 @@ import pytest
 import pytest_asyncio
 import datetime as dt
 
+import sqlalchemy as sa
+
 import nominatim_api as napi
 from nominatim_db.db.sql_preprocessor import SQLPreprocessor
 from nominatim_api.search.query_analyzer_factory import make_query_analyzer
@@ -188,6 +190,17 @@ def apiobj(temp_db_with_extensions, temp_db_conn, monkeypatch):
     print(loglib.get_and_disable())
 
     testapi.api.close()
+
+
+@sa.event.listens_for(sa.engine.Engine, 'connect')
+def _disable_sqlite_sync(dbapi_con, _):
+    """ Disable synchronous writes for SQLite. The databases are only
+        used for testing, so it does not matter if data gets lost.
+    """
+    if 'sqlite' in type(dbapi_con).__module__:
+        cursor = dbapi_con.cursor()
+        cursor.execute('PRAGMA synchronous = OFF')
+        cursor.close()
 
 
 @pytest.fixture(params=['postgres_db', 'sqlite_db'])

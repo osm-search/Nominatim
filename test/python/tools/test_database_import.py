@@ -218,7 +218,7 @@ async def test_load_data(dsn, place_row, place_interpolation_row, placex_table,
 class TestSetupSQL:
 
     @pytest.fixture(autouse=True)
-    def osm2ppsql_skel(self, def_config, temp_db_with_extensions, place_row,
+    def osm2ppsql_skel(self, def_config, temp_db, place_row,
                        country_table, table_factory, temp_db_conn):
         self.config = def_config
         place_row()

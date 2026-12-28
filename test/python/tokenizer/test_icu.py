@@ -57,7 +57,7 @@ def db_prop(temp_db_conn):
 
 @pytest.fixture
 def analyzer(tokenizer_factory, test_config, monkeypatch,
-             temp_db_with_extensions, tmp_path):
+             temp_db, tmp_path):
     sql = tmp_path / 'sql' / 'tokenizer' / 'icu_tokenizer.sql'
     sql.write_text("SELECT 'a';", encoding='utf-8')
 

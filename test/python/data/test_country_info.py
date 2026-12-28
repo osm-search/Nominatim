@@ -31,7 +31,7 @@ def env_with_country_config(project_env):
 
 
 @pytest.mark.parametrize("no_partitions", (True, False))
-def test_setup_country_tables(src_dir, temp_db_with_extensions, dsn, temp_db_cursor,
+def test_setup_country_tables(src_dir, temp_db, dsn, temp_db_cursor,
                               loaded_country, no_partitions):
     country_info.setup_country_tables(dsn, src_dir / 'data', no_partitions)
 
@@ -52,7 +52,7 @@ def test_setup_country_tables(src_dir, temp_db_with_extensions, dsn, temp_db_cur
 
 
 @pytest.mark.parametrize("languages", (None, ['fr', 'en']))
-def test_create_country_names(temp_db_with_extensions, temp_db_conn, temp_db_cursor,
+def test_create_country_names(temp_db, temp_db_conn, temp_db_cursor,
                               country_row, tokenizer_mock, languages, loaded_country,
                               def_config):
     temp_db_cursor.execute('TRUNCATE country_name')

@@ -27,14 +27,14 @@ def postprocess_mock(monkeypatch):
                         lambda *args: DummyTokenizer())
 
 
-def test_no_migration_old_versions(temp_db_with_extensions, def_config, property_table):
+def test_no_migration_old_versions(temp_db, def_config, property_table):
     property_table.set('database_version', '4.2.99-0')
 
     with pytest.raises(UsageError, match='Migration not possible'):
         migration.migrate(def_config, {})
 
 
-def test_already_at_version(temp_db_with_extensions, def_config, property_table):
+def test_already_at_version(temp_db, def_config, property_table):
 
     property_table.set('database_version',
                        str(nominatim_db.version.NOMINATIM_VERSION))
@@ -42,7 +42,7 @@ def test_already_at_version(temp_db_with_extensions, def_config, property_table)
     assert migration.migrate(def_config, {}) == 0
 
 
-def test_run_single_migration(temp_db_with_extensions, def_config, temp_db_cursor,
+def test_run_single_migration(temp_db, def_config, temp_db_cursor,
                               property_table, monkeypatch, postprocess_mock):
     oldversion = [4, 4, 99, 0]
     property_table.set('database_version',

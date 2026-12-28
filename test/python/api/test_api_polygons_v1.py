@@ -20,7 +20,7 @@ import nominatim_api.v1.server_glue as glue
 class TestPolygonsEndPoint:
 
     @pytest.fixture(autouse=True)
-    def setup_deletable_table(self, temp_db_cursor, table_factory, temp_db_with_extensions):
+    def setup_deletable_table(self, temp_db_cursor, table_factory, temp_db):
         self.now = dt.datetime.now()
         self.recent = dt.datetime.now() - dt.timedelta(days=3)
 

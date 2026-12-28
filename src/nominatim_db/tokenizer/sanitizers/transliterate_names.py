@@ -47,15 +47,20 @@ Arguments:
                  to learn more about address rank.
                  (default: no filter)
 
-    method: Defines how the transliteration is created. Currently only
-            _icu_ is supported, which uses ICU transliteration rules.
+    method: Defines how the transliteration is created. May be one of:
+            _icu_ uses ICU transliteration rules.
+            _pykakasi_ creates a Hepburn romanization for Japanese names.
+            It requires the pykakasi library to be installed.
             (default: icu)
 
     transliteration: ICU transliteration rules used to create the Latin
-                     name. (default: "[:Han:] { } [:alnum:] > ' '; :: [:Han:] Latin ();")
+                     name. Only used with method _icu_.
+                     (default: "[:Han:] { } [:alnum:] > ' '; :: [:Han:] Latin ();")
 
     suffix: Suffix to set on the newly created name. (default: 'Latn')
 """
+from typing import Callable
+
 from icu import Transliterator, UnicodeSet, ICUError
 
 from ...errors import UsageError
@@ -73,6 +78,9 @@ class Method:
     ICU = 1
     """ Use ICU transliteration rules.
     """
+    PYKAKASI = 2
+    """ Use pykakasi to create a Hepburn romanization.
+    """
 
 
 class _TransliterateNames:
@@ -85,12 +93,11 @@ class _TransliterateNames:
             if 'filter-country' in config else None
         self.allowed_ranks = _make_rank_set(config.get_string_list('filter-rank', ["0-30"]))
         self.method = config.get_choice('method', Method, Method.ICU)
-        rules = config.get('transliteration', DEFAULT_TRANSLITERATION)
-        try:
-            self.transliterator = Transliterator.createFromRules('sanitizer_transliteration',
-                                                                 rules)
-        except ICUError as exc:
-            raise UsageError(f"Invalid transliteration rules: {exc}") from exc
+        if self.method == Method.PYKAKASI:
+            self.transliterate = self._make_pykakasi_transliterator()
+        else:
+            self.transliterate = self._make_icu_transliterator(
+                config.get('transliteration', DEFAULT_TRANSLITERATION))
         self.suffix = config.get('suffix', 'Latn')
 
     def _is_candidate_place(self, obj: ProcessInfo, names: PlaceNames) -> bool:
@@ -105,6 +112,30 @@ class _TransliterateNames:
             and name.kind not in latin_kinds \
             and not LATIN_CHARACTERS.containsSome(name.name)
 
+    @staticmethod
+    def _make_icu_transliterator(rules: str) -> Callable[[str], str]:
+        try:
+            trans = Transliterator.createFromRules('sanitizer_transliteration', rules)
+        except ICUError as exc:
+            raise UsageError(f"Invalid transliteration rules: {exc}") from exc
+
+        return lambda name: str(trans.transliterate(name))
+
+    @staticmethod
+    def _make_pykakasi_transliterator() -> Callable[[str], str]:
+        try:
+            import pykakasi
+        except ModuleNotFoundError as exc:
+            raise UsageError("Method 'pykakasi' needs the pykakasi library.") from exc
+
+        kakasi = pykakasi.kakasi()
+
+        def _transliterate(name: str) -> str:
+            words = (item['hepburn'].strip() for item in kakasi.convert(name))
+            return ' '.join(w for w in words if w)
+
+        return _transliterate
+
     def __call__(self, obj: ProcessInfo) -> None:
         names = obj.names if self.type == 'name' else obj.address
         if not self._is_candidate_place(obj, names):
@@ -118,7 +149,7 @@ class _TransliterateNames:
         new_names: PlaceNames = []
         for name in names:
             if self._is_candidate_name(name, latin_kinds):
-                trans = self.transliterator.transliterate(name.name).strip()
+                trans = self.transliterate(name.name).strip()
                 if trans and trans != name.name:
                     new_names.append(name.clone(name=trans, suffix=self.suffix))
             new_names.append(name)

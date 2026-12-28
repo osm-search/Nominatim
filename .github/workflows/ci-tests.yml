@@ -128,7 +128,7 @@ jobs:
               if: matrix.dependencies == 'pip'
 
             - name: Python unit tests
-              run: ../venv/bin/python -m pytest test/python -n auto
+              run: ../venv/bin/python -m pytest test/python -n auto --fail-on-skip
               working-directory: Nominatim
 
             - name: BDD tests
@@ -215,7 +215,7 @@ jobs:
 
             - name: Python unit tests
               run: |
-                  python -m pytest test/python -n auto -k "not (import_osm or run_osm2pgsql)"
+                  python -m pytest test/python -n auto --fail-on-skip -k "not (import_osm or run_osm2pgsql)"
               working-directory: Nominatim
 
     install-ubuntu:

@@ -37,6 +37,19 @@ import dummy_tokenizer
 from cursor import CursorForTesting
 
 
+def pytest_addoption(parser):
+    parser.addoption('--fail-on-skip', action='store_true',
+                     help='Report skipped tests as failures.')
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    outcome = yield
+    report = outcome.get_result()
+    if report.skipped and item.config.getoption('--fail-on-skip'):
+        report.outcome = 'failed'
+
+
 def _with_srid(geom, default=None):
     if geom is None:
         return None if default is None else f"SRID=4326;{default}"

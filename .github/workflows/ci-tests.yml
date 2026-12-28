@@ -119,7 +119,7 @@ jobs:
                     python3-pytest-asyncio \
                     python3-pytest-xdist \
                     uvicorn
-                  ./venv/bin/pip install -U pytest-bdd
+                  ./venv/bin/pip install -U pytest-bdd pykakasi
               if: matrix.dependencies == 'apt'
 
             - name: Install test prerequisites (pip)

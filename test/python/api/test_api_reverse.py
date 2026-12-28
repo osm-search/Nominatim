@@ -187,6 +187,21 @@ def test_reverse_housenumber_interpolation(apiobj, frontend, with_geom):
     assert api.reverse((10.0, 20.0), **params).place_id == 1992
 
 
+def test_reverse_closest_interpolation(apiobj, frontend):
+    apiobj.add_osmline(place_id=992,
+                       startnumber=1, endnumber=3, step=1,
+                       geometry='LINESTRING(9.995 10.0002, 10.005 10.0002)')
+    apiobj.add_osmline(place_id=993,
+                       startnumber=1, endnumber=3, step=1,
+                       geometry='LINESTRING(9.995 10.0001, 10.005 10.0001)')
+    apiobj.add_osmline(place_id=994,
+                       startnumber=1, endnumber=3, step=1,
+                       geometry='LINESTRING(9.995 10.0003, 10.005 10.0003)')
+
+    api = frontend(apiobj, options=API_OPTIONS)
+    assert api.reverse((10.0, 10.0)).place_id == 993
+
+
 def test_reverse_housenumber_point_interpolation(apiobj, frontend):
     apiobj.add_placex(place_id=990, class_='highway', type='service',
                       rank_search=27, rank_address=27,

@@ -157,18 +157,22 @@ class ReverseGeocoder:
             include.extend(('natural', 'water', 'waterway'))
         return table.c.class_.in_(tuple(include))
 
-    def _street_or_poi_filter(self, t: SaFromClause) -> Optional[SaColumn]:
+    def _street_or_poi_filter(self, t: SaFromClause,
+                              candidate_rank: Optional[int] = None) -> Optional[SaColumn]:
         """ Return the filter for places that are acceptable as a result
             on street level for the requested layers, or None when no
             such places can be returned.
         """
+        if candidate_rank is None:
+            candidate_rank = self.max_rank
+
         restrict: list[Union[SaColumn, Callable[[], SaColumn]]] = []
         if self.layer_enabled(DataLayer.ADDRESS):
-            max_rank = min(29, self.max_rank)
+            max_rank = min(29, candidate_rank)
             restrict.append(lambda: no_index(t.c.rank_address).between(26, max_rank))
             if self.max_rank == 30:
                 restrict.append(lambda: sa.func.IsAddressPoint(t))
-        if self.layer_enabled(DataLayer.POI) and self.max_rank == 30:
+        if self.layer_enabled(DataLayer.POI) and candidate_rank == 30:
             restrict.append(lambda: sa.and_(no_index(t.c.rank_search) == 30,
                                             t.c.class_.not_in(('place', 'building')),
                                             sa.not_(t.c.geometry.is_line_like())))
@@ -186,7 +190,13 @@ class ReverseGeocoder:
         """
         t = self.conn.t.placex
 
-        restrict = self._street_or_poi_filter(t)
+        # For low-zoom search, default to finding the closest object at rank >= 26.
+        # High-zoom search will still remain the same
+        if self.max_rank >= 26:
+            candidate_rank = self.max_rank
+        else:
+            candidate_rank = 30
+        restrict = self._street_or_poi_filter(t, candidate_rank=candidate_rank)
         if restrict is None:
             return None
 
@@ -624,11 +634,63 @@ class ReverseGeocoder:
         row: Optional[SaRow] = None
         row_func: RowFunc = nres.create_from_placex_row
 
-        if self.max_rank >= 26:
+        # Start with trying to find the closest object at rank >= 26
+        if not (self.max_rank <= 26 and self.has_feature_layers()):
             row, tmp_row_func = await self.lookup_street_poi()
             if row is not None:
                 row_func = tmp_row_func
 
+        # Populate the addressline hierarchy
+        best = None
+        if self.max_rank < 26 and row is not None:
+            result = row_func(row, nres.ReverseResult)
+
+            result.distance = getattr(row,  'distance', 0)
+            if hasattr(row, 'bbox'):
+                result.bbox = Bbox.from_wkb(row.bbox)
+            await nres.add_result_details(self.conn, [result], self.params)
+
+            if result.address_rows is not None:
+                eligible = []
+                for line in result.address_rows:
+                    if line.isaddress and line.rank_address <= self.max_rank:
+                        eligible.append(line)
+                best = max(eligible, key=lambda line: line.rank_address, default=None)
+            else:
+                row = None
+
+        if self.max_rank < 26:
+            if best is not None:
+                if best.place_id is not None:
+                    t = self.conn.t.placex
+                    sql = _select_from_placex(t).where(t.c.place_id == best.place_id)
+
+                    best_row = (await self.conn.execute(sql, self.bind_params)).one_or_none()
+                    if best_row is not None:
+                        result = nres.create_from_placex_row(best_row, nres.ReverseResult)
+                        return result
+                    else:
+                        row = None
+
+                else:
+                    # For zoom levels 0 to 4, country results may not have a place_id.
+                    if best.category == ('place', 'country')\
+                            and self.max_rank <= 4\
+                            and result.country_code:
+                        country_row, country_func = await self.lookup_country([result.country_code])
+                        if country_row is not None:
+                            result = country_func(country_row, nres.ReverseResult)
+                            result.distance = getattr(country_row, 'distance', 0)
+                            if hasattr(country_row, 'bbox'):
+                                result.bbox = Bbox.from_wkb(country_row.bbox)
+                        await nres.add_result_details(self.conn, [result], self.params)
+                        return result
+                    else:
+                        row = None
+            else:
+                row = None
+
+        # Fallback
         if row is None:
             if self.restrict_to_country_areas:
                 ccodes = await self.lookup_country_codes()
@@ -646,6 +708,7 @@ class ReverseGeocoder:
             return None
 
         result = row_func(row, nres.ReverseResult)
+
         result.distance = getattr(row,  'distance', 0)
         if hasattr(row, 'bbox'):
             result.bbox = Bbox.from_wkb(row.bbox)
